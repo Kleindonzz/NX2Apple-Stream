@@ -29,6 +29,7 @@ struct SettingsPage: View {
     var buildingID: UUID? = nil   // the game a build runs for: its build files cannot be removed
     var onBuildFileDetails: (UUID) -> Void = { _ in }   // Details…: the game's Free space sheet, part by part
     var seedCompression: SeedCompressionStore? = nil
+    var sunshine: SunshineStore? = nil   // General: StreamingCard
     @Binding var category: SettingsCategory
     @AppStorage(ConsolePrompt.defaultsKey) private var consolePromptOn = true   // ConsoleCoordinator.swift
     @AppStorage(ConsolePrompt.startKey) private var startInConsole = false   // ConsoleCoordinator.swift (#336)
@@ -86,6 +87,7 @@ struct SettingsPage: View {
     @ViewBuilder private var general: some View {
         MissingToolRow(dependencies: dependencies, showTools: showTools)
         appCard(.general)
+        if let sunshine { StreamingCard(store: sunshine) }
         PersonalDefaultsCard()
         appCard(.updates)
     }

@@ -280,7 +280,7 @@ struct LauncherView: View {
                               if let game = library.games.first(where: { $0.titleID == titleID }), game.isReady, !launching { primaryAction(game) }
                           }, queuePlayEnabled: !launching, editingBuildResult: $editingBuildResult, onOpenSettings: { settingsCategory = .tools; page = .settings },
                           onChooseLibraryFolder: chooseLibraryFolder, onOpenControls: { controlsOpen = true }, onOpenControllers: { controllerSheet = true }, onRunSetup: onRunSetup, controlChanges: controls.changeCount,
-                          padMerge: Binding(get: { controls.padMerge }, set: { setPadMerge($0) }), keyboardMode: Binding(get: { controls.keyboardPlayerMode }, set: { controls.keyboardPlayerMode = $0; if injectedDriver { consoleDriver.setKeyboardPlayerMode($0) } }), buildFiles: stores.buildFiles, buildingID: m.running ? activeBuildID : nil, onBuildFileDetails: { freeSpaceFor = $0 }, seedCompression: stores.seedCompression, settingsCategory: $settingsCategory)
+                          padMerge: Binding(get: { controls.padMerge }, set: { setPadMerge($0) }), keyboardMode: Binding(get: { controls.keyboardPlayerMode }, set: { controls.keyboardPlayerMode = $0; if injectedDriver { consoleDriver.setKeyboardPlayerMode($0) } }), buildFiles: stores.buildFiles, buildingID: m.running ? activeBuildID : nil, onBuildFileDetails: { freeSpaceFor = $0 }, seedCompression: stores.seedCompression, sunshine: stores.sunshine, settingsCategory: $settingsCategory)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }

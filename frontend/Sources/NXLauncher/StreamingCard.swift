@@ -1,0 +1,81 @@
+import SwiftUI
+import NXCore
+import NXModel
+
+/// Settings, General, "Streaming": Sunshine on this Mac for the NXStream client on the phone or TV.
+/// The card shows whether Sunshine is installed and running, starts and stops it, opens its pairing page,
+/// and shows this Mac's LAN address for adding the host by hand. When Sunshine is missing it says so and
+/// points at the download instead of offering buttons that cannot work.
+package struct StreamingCard: View {
+    @ObservedObject var store: SunshineStore
+    @EnvironmentObject var loc: Localizer
+
+    package init(store: SunshineStore) {
+        self.store = store
+    }
+
+    private var statusText: String {
+        switch store.state {
+        case .missing: return loc.t("stream.status.missing")
+        case .stopped: return loc.t("stream.status.stopped")
+        case .running: return loc.t("stream.status.running")
+        }
+    }
+
+    private var statusDot: Color {
+        switch store.state {
+        case .missing: return LauncherPalette.building
+        case .stopped: return LauncherPalette.unbuilt
+        case .running: return LauncherPalette.ready
+        }
+    }
+
+    package var body: some View {
+        CardGroup(loc.t("stream.title"), footnote: loc.t("stream.note")) {
+            CardRow(loc.t("stream.status"), detail: statusText,
+                    detail2: store.state.path.map(RepoLayout.shortPath) ?? "",
+                    dot: statusDot, help: store.state.path ?? "") {
+                if store.busy { DSSpinner() }
+                Button(loc.t("stream.refresh")) { store.refresh() }
+                    .disabled(store.busy)
+                    .padTarget("set.streamRefresh", scope: "main", enabled: !store.busy) { store.refresh() }
+            }
+            if store.startFailed {
+                CardDivider()
+                CardRow(loc.t("stream.failed"), detail: loc.t("stream.failedHint")) { EmptyView() }
+            }
+            switch store.state {
+            case .missing:
+                CardDivider()
+                CardRow(loc.t("stream.install"), detail: loc.t("stream.installHint")) {
+                    Button(loc.t("stream.download")) { store.openDownload() }
+                        .padTarget("set.streamDownload", scope: "main") { store.openDownload() }
+                }
+            case .stopped:
+                CardDivider()
+                CardRow(loc.t("stream.startRow"), detail: loc.t("stream.startHint")) {
+                    Button(loc.t("stream.start")) { store.start() }
+                        .disabled(store.busy)
+                        .padTarget("set.streamStart", scope: "main", enabled: !store.busy) { store.start() }
+                }
+            case .running:
+                CardDivider()
+                CardRow(loc.t("stream.pairing"), detail: loc.t("stream.pairingHint")) {
+                    Button(loc.t("stream.pairingButton")) { store.openPairing() }
+                        .padTarget("set.streamPairing", scope: "main") { store.openPairing() }
+                }
+                CardDivider()
+                CardRow(loc.t("stream.stopRow"), detail: loc.t("stream.stopHint")) {
+                    Button(loc.t("stream.stop")) { store.stop() }
+                        .disabled(store.busy)
+                        .padTarget("set.streamStop", scope: "main", enabled: !store.busy) { store.stop() }
+                }
+            }
+            if let address = store.lanAddress {
+                CardDivider()
+                CardRow(loc.t("stream.address"), detail: address, detail2: loc.t("stream.addressHint")) { EmptyView() }
+            }
+        }
+        .onAppear { store.refresh() }
+    }
+}
