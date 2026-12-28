@@ -33,7 +33,7 @@ package struct StreamingCard: View {
     package var body: some View {
         CardGroup(loc.t("stream.title"), footnote: loc.t("stream.note")) {
             CardRow(loc.t("stream.status"), detail: statusText,
-                    detail2: store.state.path.map(RepoLayout.shortPath) ?? "",
+                    detail2: store.state.path.map { RepoLayout.shortPath($0) } ?? "",
                     dot: statusDot, help: store.state.path ?? "") {
                 if store.busy { DSSpinner() }
                 Button(loc.t("stream.refresh")) { store.refresh() }
