@@ -1,3 +1,4 @@
+import Foundation
 import XCTest
 @testable import MoonlightCore
 
@@ -174,6 +175,20 @@ final class StreamingCoreTests: XCTestCase {
         """
         XCTAssertEqual(MoonlightXML.parseAppList(Data(appsXML.utf8)).map(\.title),
                        ["Desktop", "NX2Apple"])
+    }
+
+    func testRemoveHostsDeletesOffsetsAndClearsSelection() {
+        let defaults = makeDefaults()
+        let core = StreamingCore(transport: UnavailableMoonlightTransport(), defaults: defaults)
+        core.addHost(address: "192.168.1.10")
+        core.addHost(address: "mac.local")
+        core.addHost(address: "192.168.1.20")
+        core.select(address: "mac.local")
+        core.removeHosts(at: IndexSet([0, 1]))
+        XCTAssertEqual(core.savedHosts.map(\.address), ["192.168.1.20"])
+        XCTAssertEqual(defaults.stringArray(forKey: "streaming.hosts"), ["192.168.1.20"])
+        XCTAssertNil(core.selectedAddress)
+        XCTAssertEqual(core.phase, .idle)
     }
 
     func testLimelightTransportHonestlyUnavailable() {

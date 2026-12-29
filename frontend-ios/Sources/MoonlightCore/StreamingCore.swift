@@ -124,7 +124,11 @@ public final class StreamingCore: ObservableObject {
 
     public func removeHosts(at offsets: IndexSet) {
         let removed = offsets.map { savedHosts[$0].address }
-        savedHosts.remove(atOffsets: offsets)
+        // Manual descending removal: remove(atOffsets:) is a SwiftUI extension
+        // and MoonlightCore must not import SwiftUI (Foundation only here).
+        for index in offsets.sorted(by: >) {
+            savedHosts.remove(at: index)
+        }
         persistSavedHosts()
         if let selectedAddress, removed.contains(selectedAddress) {
             self.selectedAddress = nil
