@@ -125,16 +125,13 @@ jobs:
     needs: icon-cache
     if: ${{ startsWith(github.ref, 'refs/tags/') || needs.icon-cache.outputs.hit != 'true' }}
     runs-on: [self-hosted, macOS, ARM64]
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Use the local Xcode on self-hosted
-        if: runner.environment == 'self-hosted'
-        run: echo "DEVELOPER_DIR=$(xcode-select -p)" >> "$GITHUB_ENV"
+        run: if [ "$RUNNER_ENVIRONMENT" = "self-hosted" ]; then echo "DEVELOPER_DIR=$(xcode-select -p)" >> "$GITHUB_ENV"; else echo "DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer" >> "$GITHUB_ENV"; fi
       - name: Compile AppIcon.icon
         shell: bash
         run: |
@@ -185,8 +182,6 @@ jobs:
     # The same runner and compiler as tests.yml: the app that is shipped is compiled by the Xcode that the tests ran with. On macos-latest (Xcode 26.6)
     # a closure that Xcode 27.2 accepts failed only here, in #467, after the tests had passed.
     runs-on: [self-hosted, macOS, ARM64]
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -210,8 +205,7 @@ jobs:
           path: ${{ runner.temp }}/app-icon
 
       - name: Use the local Xcode on self-hosted
-        if: runner.environment == 'self-hosted'
-        run: echo "DEVELOPER_DIR=$(xcode-select -p)" >> "$GITHUB_ENV"
+        run: if [ "$RUNNER_ENVIRONMENT" = "self-hosted" ]; then echo "DEVELOPER_DIR=$(xcode-select -p)" >> "$GITHUB_ENV"; else echo "DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer" >> "$GITHUB_ENV"; fi
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         if: runner.environment != 'self-hosted'
         with:
