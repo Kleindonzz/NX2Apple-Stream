@@ -38,6 +38,13 @@ import NXCore
     /// Whether the Sunshine that would run is the bundled copy (managed credentials, no web account).
     @Published package private(set) var bundled = false
     @Published package private(set) var pairOutcome: PairOutcome = .idle
+    /// Real-state interface for the streaming UI: permissions (Sunshine's own TCC grants,
+    /// not queryable from here, so unknown), the paired clients Sunshine reports, and the
+    /// session state as far as it can be told. The card observes these; it does not call
+    /// Sunshine's API itself.
+    @Published package private(set) var permissions = SunshinePermissions()
+    @Published package private(set) var pairedClients: [SunshinePairedClient] = []
+    @Published package private(set) var sessionState: SunshineSessionState = .offline
     /// Apple TVs paired with this Mac (devicectl), and the build/install status line for the card.
     @Published package private(set) var appleTVs: [String] = []
     @Published package private(set) var appleTVStatus: String?
@@ -57,6 +64,10 @@ import NXCore
     private let credentials: SunshineCredentialStoring
     private let launcherPath: String
     private let openURL: (URL) -> Void
+    /// The running Sunshine (path and account) the launcher app entry was last registered with,
+    /// so refresh does not re-register on every card appearance. Cleared when Sunshine stops,
+    /// so a restart registers again.
+    private var registeredKey: String?
 
     package init(host: SunshineHosting = SystemSunshineHost(),
                  credentials: SunshineCredentialStoring = KeychainSunshineCredentials(),
@@ -67,7 +78,7 @@ import NXCore
         self.launcherPath = launcherPath
         self.openURL = openURL
         displayMode = StreamDisplayMode(rawValue: UserDefaults.standard.string(forKey: "stream.displayMode") ?? "") ?? .auto
-        if let saved = credentials.load(), !saved.managed {
+        if let saved = credentials.load(managed: false) {
             username = saved.username
             password = saved.password
         }
@@ -79,9 +90,41 @@ import NXCore
     package func refresh() -> Task<Void, Never> {
         let host = host
         return Task {
-            let found = await Task.detached { (host.locate(), host.isRunning(), host.lanAddress()) }.value
-            apply(path: found.0, running: found.1, address: found.2)
+            let found = await Task.detached {
+                (host.locate(), host.isRunning(), host.lanAddress(), host.runningPath())
+            }.value
+            // The running copy is the one that counts: an external Sunshine already running
+            // must not be reported (or paired with) as the bundled copy just because a bundled
+            // copy exists. They share a bundle identifier, so starting one while the other
+            // runs only activates the running one.
+            let path = found.1 ? (found.3 ?? found.0) : found.0
+            apply(path: path, running: found.1, address: found.2)
+            registerLauncherAppIfNeeded()
         }
+    }
+
+    /// Registers the "NX2Apple" app entry whenever Sunshine is found running with stored
+    /// credentials of the matching kind. Registration used to run only from start() and after
+    /// pairing in the card, so a Sunshine that was already running (started by hand, or paired
+    /// through its web page) never got the entry and the client saw only Desktop/Steam.
+    private func registerLauncherAppIfNeeded() {
+        guard state.isRunning, let path = state.path else {
+            registeredKey = nil
+            pairedClients = []
+            return
+        }
+        guard let saved = credentials.load(managed: host.isBundled(path: path)) else { return }
+        Task {
+            if let data = await Self.apiRequest(path: "/api/clients/list", method: "GET",
+                                                body: nil, credentials: saved) {
+                pairedClients = SunshinePairedClient.list(from: data)
+            }
+        }
+        let key = path + "|" + saved.username + "|" + launcherPath
+        guard registeredKey != key else { return }
+        registeredKey = key
+        let launcherPath = launcherPath
+        Task { await Self.ensureLauncherApp(credentials: saved, launcherPath: launcherPath) }
     }
 
     package func start() {
@@ -97,7 +140,7 @@ import NXCore
             }.value
             startFailed = refused
             await settle(untilRunning: !refused)
-            if !refused, let saved = credentials.load() {
+            if !refused, let saved = credentials.load(managed: host.isBundled(path: path)) {
                 await Self.ensureLauncherApp(credentials: saved, launcherPath: launcherPath)
             }
             busy = false
@@ -131,7 +174,8 @@ import NXCore
         Task {
             pairOutcome = await Self.performPair(pin: pin, path: path, host: host,
                                                  credentials: credentials, typed: typed)
-            if pairOutcome == .paired, let saved = credentials.load() {
+            if pairOutcome == .paired,
+               let saved = credentials.load(managed: host.isBundled(path: path)) {
                 await Self.ensureLauncherApp(credentials: saved, launcherPath: launcherPath)
             }
             await refresh().value
@@ -142,41 +186,66 @@ import NXCore
     private static func performPair(pin: String, path: String, host: SunshineHosting,
                                     credentials: SunshineCredentialStoring,
                                     typed: (String, String)) async -> PairOutcome {
-        let saved = credentials.load()
-        let creds: SunshineCredentials
-        if host.isBundled(path: path) {
-            if let saved, saved.managed {
+        let bundled = host.isBundled(path: path)
+        var creds: SunshineCredentials
+        if bundled {
+            if let saved = credentials.load(managed: true) {
                 creds = saved
-            } else {
-                // First pairing with the bundled Sunshine: take over its web credentials. Sunshine
-                // reads them at start, so stop it, set them, and start it again.
-                let generated = SunshineCredentials(username: "nxstream",
-                                                    password: sunshineManagedPassword(), managed: true)
-                let set = await Task.detached { () -> Bool in
-                    host.stop()
-                    return host.setCredentials(path: path, username: generated.username,
-                                               password: generated.password)
-                }.value
-                guard set else { return .unreachable }
-                credentials.save(generated)
+            } else if let generated = await takeOverBundled(path: path, host: host,
+                                                             credentials: credentials) {
                 creds = generated
-                let refused = await Task.detached { () -> Bool in
-                    do { try host.start(path: path); return false } catch { return true }
-                }.value
-                guard !refused else { return .unreachable }
+            } else {
+                return .unreachable
             }
         } else if !typed.0.isEmpty, !typed.1.isEmpty {
             creds = SunshineCredentials(username: typed.0, password: typed.1, managed: false)
             credentials.save(creds)
-        } else if let saved, !saved.managed {
+        } else if let saved = credentials.load(managed: false) {
             creds = saved
         } else {
             return .credentialsMissing
         }
+        var outcome = await postPINWithRetries(pin, credentials: creds)
+        if outcome == .authFailed, bundled {
+            // The stored managed password no longer matches Sunshine (its config was reset, or
+            // the Keychain item outlived the state it belonged to). Regenerate once and retry
+            // the same PIN instead of failing every pairing from now on.
+            if let generated = await takeOverBundled(path: path, host: host,
+                                                     credentials: credentials) {
+                creds = generated
+                outcome = await postPINWithRetries(pin, credentials: creds)
+            }
+        }
+        return outcome
+    }
+
+    /// Generates managed credentials for the bundled Sunshine, sets them while it is stopped
+    /// (it reads them at start), saves them in the managed Keychain slot and starts it again.
+    /// The bundled copy runs with its own HOME, so this never touches an external install's
+    /// account or config.
+    private static func takeOverBundled(path: String, host: SunshineHosting,
+                                        credentials: SunshineCredentialStoring) async -> SunshineCredentials? {
+        let generated = SunshineCredentials(username: "nxstream",
+                                            password: sunshineManagedPassword(), managed: true)
+        let set = await Task.detached { () -> Bool in
+            host.stop()
+            return host.setCredentials(path: path, username: generated.username,
+                                       password: generated.password)
+        }.value
+        guard set else { return nil }
+        credentials.save(generated)
+        let refused = await Task.detached { () -> Bool in
+            do { try host.start(path: path); return false } catch { return true }
+        }.value
+        return refused ? nil : generated
+    }
+
+    private static func postPINWithRetries(_ pin: String,
+                                           credentials: SunshineCredentials) async -> PairOutcome {
         // The API takes a few seconds to answer after a (re)start, so an unreachable answer is
         // retried before it is reported. A refused PIN or login is final at once.
         for attempt in 0..<10 {
-            let outcome = await postPIN(pin, credentials: creds)
+            let outcome = await postPIN(pin, credentials: credentials)
             if outcome != .unreachable || attempt == 9 { return outcome }
             try? await Task.sleep(nanoseconds: 1_000_000_000)
         }
@@ -184,18 +253,38 @@ import NXCore
     }
 
     private static func postPIN(_ pin: String, credentials: SunshineCredentials) async -> PairOutcome {
-        var request = URLRequest(url: pinAPIURL, timeoutInterval: 5)
+        // Current Sunshine wants the pending pairing request named: GET /api/pin lists them.
+        // Older builds answer 404 there and take the PIN alone, so an empty answer falls back.
+        var body: [String: Any] = ["pin": pin, "name": "NXStream"]
+        if let pending = await apiRequest(path: "/api/pin", method: "GET", body: nil,
+                                          credentials: credentials),
+           let list = (try? JSONSerialization.jsonObject(with: pending)) as? [String: Any],
+           let pairings = list["pairings"] as? [[String: Any]] {
+            guard let first = pairings.first, let id = first["id"] as? String else {
+                return .pinRejected   // no client is waiting for this PIN any more
+            }
+            body["pairing_id"] = id
+        }
+        var request = URLRequest(url: pinAPIURL, timeoutInterval: 30)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         let basic = Data("\(credentials.username):\(credentials.password)".utf8).base64EncodedString()
         request.setValue("Basic \(basic)", forHTTPHeaderField: "Authorization")
-        request.httpBody = try? JSONSerialization.data(withJSONObject: ["pin": pin, "name": "NXStream"])
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
         let session = URLSession(configuration: .ephemeral, delegate: LoopbackTrustDelegate(), delegateQueue: nil)
         defer { session.finishTasksAndInvalidate() }
         do {
-            let (_, response) = try await session.data(for: request)
+            let (data, response) = try await session.data(for: request)
             switch (response as? HTTPURLResponse)?.statusCode {
-            case 200: return .paired
+            case 200:
+                // A wrong or expired PIN is also a 200, with {"status": false}: the body
+                // decides, not the status code.
+                if let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+                   let status = json["status"] {
+                    if let flag = status as? Bool { return flag ? .paired : .pinRejected }
+                    if let text = status as? String { return text == "true" ? .paired : .pinRejected }
+                }
+                return .paired
             case 401, 403: return .authFailed
             default: return .pinRejected
             }
@@ -205,33 +294,30 @@ import NXCore
     }
 
     /// Registers this launcher as the Sunshine app "NX2Apple" (idempotent), so the client's app
-    /// list leads straight into the launcher instead of only Desktop. The command reopens the app
-    /// bundle, which brings the running launcher to the front. Needs working web credentials, so
-    /// it runs after pairing and on start when credentials are already stored; failures are silent
-    /// because Desktop streaming still works without the entry.
-    private static func ensureLauncherApp(credentials: SunshineCredentials, launcherPath: String) async {
+    /// list leads straight into the launcher instead of only Desktop. Needs working web
+    /// credentials, so it runs when Sunshine is found running and after pairing. The save is
+    /// verified by its response: a refused save is retried, not silently dropped.
+    @discardableResult
+    private static func ensureLauncherApp(credentials: SunshineCredentials,
+                                          launcherPath: String) async -> Bool {
         for attempt in 0..<10 {
             if let apps = await apiRequest(path: "/api/apps", method: "GET", body: nil,
                                            credentials: credentials),
                let list = (try? JSONSerialization.jsonObject(with: apps)) as? [String: Any],
                let entries = list["apps"] as? [[String: Any]] {
-                if entries.contains(where: { $0["name"] as? String == "NX2Apple" }) { return }
-                let entry: [String: Any] = [
-                    "name": "NX2Apple",
-                    "cmd": "/usr/bin/open -a \"\(launcherPath)\" && /usr/bin/osascript -l JavaScript -e 'ObjC.import(\"Foundation\"); $.NSDistributedNotificationCenter.defaultCenter.postNotificationNameObjectUserInfoDeliverImmediately(\"\(StreamingPresent.distributedName)\", null, null, true)'",
-                    "exclude-global-prep-cmd": "false",
-                    "elevated": "false",
-                    "auto-detach": "true",
-                    "wait-all": "true",
-                    "exit-timeout": "5",
-                ]
-                _ = await apiRequest(path: "/api/apps", method: "POST",
-                                     body: try? JSONSerialization.data(withJSONObject: entry),
-                                     credentials: credentials)
-                return
+                guard let entry = SunshineApps.registration(existing: entries,
+                                                            launcherPath: launcherPath) else {
+                    return true   // already registered with the current command
+                }
+                if await apiRequest(path: "/api/apps", method: "POST",
+                                    body: try? JSONSerialization.data(withJSONObject: entry),
+                                    credentials: credentials) != nil {
+                    return true
+                }
             }
             if attempt < 9 { try? await Task.sleep(nanoseconds: 1_000_000_000) }
         }
+        return false
     }
 
     private static func apiRequest(path: String, method: String, body: Data?,
@@ -336,6 +422,7 @@ import NXCore
     private func apply(path: String?, running: Bool, address: String?) {
         lanAddress = address
         bundled = path.map { host.isBundled(path: $0) } ?? false
+        sessionState = running ? .available : .offline
         guard let path else { state = .missing; return }
         state = running ? .running(path: path) : .stopped(path: path)
     }

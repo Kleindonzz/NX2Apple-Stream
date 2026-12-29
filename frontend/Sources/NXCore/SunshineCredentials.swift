@@ -20,7 +20,10 @@ package struct SunshineCredentials: Equatable, Sendable {
 }
 
 package protocol SunshineCredentialStoring: Sendable {
-    func load() -> SunshineCredentials?
+    /// The stored credentials of one kind: managed (bundled Sunshine) or the user's own
+    /// (external install). The kinds live in separate slots, so saving one never evicts the
+    /// other and pairing with an external install cannot lose the managed password.
+    func load(managed: Bool) -> SunshineCredentials?
     func save(_ credentials: SunshineCredentials)
 }
 
@@ -28,16 +31,25 @@ package struct KeychainSunshineCredentials: SunshineCredentialStoring {
     package static let service = "com.nx2apple.sunshine"
     package init() {}
 
-    package func load() -> SunshineCredentials? {
+    package func load(managed: Bool) -> SunshineCredentials? {
+        let prefix = managed ? "managed" : "external"
+        if let username = read(account: "\(prefix).username"),
+           let password = read(account: "\(prefix).password"),
+           !username.isEmpty, !password.isEmpty {
+            return SunshineCredentials(username: username, password: password, managed: managed)
+        }
+        // Migration: earlier builds kept one slot (username/password/managed). It is read for
+        // the kind it says it is, and the next save writes the split slot.
         guard let username = read(account: "username"), let password = read(account: "password"),
-              !username.isEmpty, !password.isEmpty else { return nil }
-        return SunshineCredentials(username: username, password: password, managed: read(account: "managed") == "1")
+              !username.isEmpty, !password.isEmpty,
+              (read(account: "managed") == "1") == managed else { return nil }
+        return SunshineCredentials(username: username, password: password, managed: managed)
     }
 
     package func save(_ credentials: SunshineCredentials) {
-        write(account: "username", value: credentials.username)
-        write(account: "password", value: credentials.password)
-        write(account: "managed", value: credentials.managed ? "1" : "0")
+        let prefix = credentials.managed ? "managed" : "external"
+        write(account: "\(prefix).username", value: credentials.username)
+        write(account: "\(prefix).password", value: credentials.password)
     }
 
     private func read(account: String) -> String? {
@@ -67,7 +79,13 @@ package struct KeychainSunshineCredentials: SunshineCredentialStoring {
         if SecItemUpdate(match as CFDictionary, attributes as CFDictionary) == errSecSuccess { return }
         var add = match
         add.merge(attributes) { _, new in new }
-        SecItemAdd(add as CFDictionary, nil)
+        if SecItemAdd(add as CFDictionary, nil) == errSecDuplicateItem {
+            // An item this build cannot update (its ACL names an older signature, as ad-hoc
+            // signed builds change signature every build) would otherwise keep the stale value
+            // forever: replace it instead of silently keeping the old password.
+            SecItemDelete(match as CFDictionary)
+            SecItemAdd(add as CFDictionary, nil)
+        }
     }
 }
 

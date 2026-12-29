@@ -31,6 +31,9 @@ package protocol SunshineHosting: Sendable {
     func locate() -> String?
     /// Whether a Sunshine process is alive right now.
     func isRunning() -> Bool
+    /// The Sunshine.app the running process belongs to, when it can be told. A bundled copy and an
+    /// external install share a bundle identifier, so "running" alone does not say which one it is.
+    func runningPath() -> String?
     /// Starts Sunshine.app through LaunchServices, so macOS attributes its screen-recording and
     /// local-network permissions to Sunshine itself. Throws when the launch is refused.
     func start(path: String) throws
@@ -74,8 +77,40 @@ package struct SystemSunshineHost: SunshineHosting {
         run("/usr/bin/pgrep", ["-x", "Sunshine"]) == 0
     }
 
+    package func runningPath() -> String? {
+        Self.parseRunningPath(from: runCapturing("/usr/bin/pgrep", ["-fl", "Sunshine"]))
+    }
+
+    /// `pgrep -fl` lines are "<pid> <full command>". The app path is everything up to the
+    /// ".app" whose executable is Sunshine. Pure, so a test feeds it lines.
+    package static func parseRunningPath(from output: String) -> String? {
+        for line in output.split(separator: "\n") {
+            guard let marker = line.range(of: ".app/Contents/MacOS/Sunshine") else { continue }
+            let head = line[..<marker.lowerBound]
+            guard let space = head.firstIndex(of: " ") else { continue }
+            return String(head[head.index(after: space)...]) + ".app"
+        }
+        return nil
+    }
+
+    /// The bundled Sunshine gets its own HOME, so its config, state, credentials and app list
+    /// live apart from an external install's ~/.config/sunshine. Without this the two copies
+    /// share one config folder: taking over the bundled copy's web credentials with --creds
+    /// would overwrite the account the user set on their own Sunshine, and its app list (the
+    /// Desktop/Steam entries) would be the external one's.
+    package var bundledHome: String {
+        home + "/Library/Application Support/NX2Apple/SunshineHome"
+    }
+
     package func start(path: String) throws {
-        let status = run("/usr/bin/open", ["-a", path])
+        let status: Int32
+        if isBundled(path: path) {
+            try? FileManager.default.createDirectory(atPath: bundledHome + "/.config/sunshine",
+                                                     withIntermediateDirectories: true)
+            status = run("/usr/bin/open", ["--env", "HOME=\(bundledHome)", "-a", path])
+        } else {
+            status = run("/usr/bin/open", ["-a", path])
+        }
         guard status == 0 else { throw SunshineFailure.launchRefused(status) }
     }
 
@@ -93,18 +128,43 @@ package struct SystemSunshineHost: SunshineHosting {
     }
 
     package func setCredentials(path: String, username: String, password: String) -> Bool {
-        run(path + "/Contents/MacOS/Sunshine", ["--creds", username, password]) == 0
+        // Only the bundled copy is ever set this way, and it runs with its own HOME (see start),
+        // so --creds writes the bundled copy's state file, never the external install's account.
+        if isBundled(path: path) {
+            try? FileManager.default.createDirectory(atPath: bundledHome + "/.config/sunshine",
+                                                     withIntermediateDirectories: true)
+        }
+        let environment = isBundled(path: path) ? ["HOME": bundledHome] : nil
+        return run(path + "/Contents/MacOS/Sunshine", ["--creds", username, password],
+                   environment: environment) == 0
     }
 
-    private func run(_ tool: String, _ arguments: [String]) -> Int32 {
+    private func run(_ tool: String, _ arguments: [String],
+                     environment: [String: String]? = nil) -> Int32 {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: tool)
         process.arguments = arguments
+        if let environment {
+            process.environment = ProcessInfo.processInfo.environment.merging(environment) { _, new in new }
+        }
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         do { try process.run() } catch { return -1 }
         process.waitUntilExit()
         return process.terminationStatus
+    }
+
+    private func runCapturing(_ tool: String, _ arguments: [String]) -> String {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: tool)
+        process.arguments = arguments
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = FileHandle.nullDevice
+        do { try process.run() } catch { return "" }
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        return String(decoding: data, as: UTF8.self)
     }
 
     /// Every up IPv4 interface as (name, address), loopback included; the picker decides.
@@ -178,4 +238,109 @@ package enum SunshineApps {
         let root: [String: Any] = ["env": [String: String](), "apps": apps]
         return (try? JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys])) ?? Data()
     }
+
+    /// The command the "NX2Apple" Sunshine app runs: reopen the launcher bundle (bringing the
+    /// running launcher to the front) and post the distributed notification that switches it to
+    /// the library, full screen, so the stream shows the game library.
+    package static func launcherCommand(launcherPath: String) -> String {
+        let quoted = "'" + launcherPath.replacingOccurrences(of: "'", with: "'\\''") + "'"
+        return "/usr/bin/open -a \(quoted) && /usr/bin/osascript -l JavaScript -e "
+            + "'ObjC.import(\"Foundation\"); $.NSDistributedNotificationCenter.defaultCenter"
+            + ".postNotificationNameObjectUserInfoDeliverImmediately"
+            + "(\"\(StreamingPresent.distributedName)\", null, null, true)'"
+    }
+
+    /// What to POST to /api/apps so the client's list holds an up-to-date "NX2Apple" entry, or
+    /// nil when it already does. Sunshine's saveApp requires the index: -1 adds a new app, the
+    /// current index updates one in place. Without it the save is refused, which is how a paired
+    /// client ended up seeing only Desktop/Steam. An entry left by an older launcher location
+    /// is updated, not left pointing at a bundle that may no longer exist.
+    package static func registration(existing: [[String: Any]],
+                                     launcherPath: String) -> [String: Any]? {
+        let command = launcherCommand(launcherPath: launcherPath)
+        if let index = existing.firstIndex(where: { $0["name"] as? String == "NX2Apple" }) {
+            if existing[index]["cmd"] as? String == command { return nil }
+            return entry(command: command, index: index)
+        }
+        return entry(command: command, index: -1)
+    }
+
+    private static func entry(command: String, index: Int) -> [String: Any] {
+        [
+            "name": "NX2Apple",
+            "cmd": command,
+            "index": index,
+            "exclude-global-prep-cmd": false,
+            "elevated": false,
+            "auto-detach": true,
+            "wait-all": true,
+            "exit-timeout": 5,
+        ]
+    }
+}
+
+/// Real-state interface for the streaming UI (NXLauncher). The card reads these from
+/// `SunshineStore`'s published properties and never touches Sunshine internals, its API or
+/// its config files itself.
+
+/// One macOS permission the streaming host needs, as far as the launcher can tell.
+/// Sunshine runs as its own app, so its TCC grants (screen recording, local network) belong
+/// to Sunshine's bundle and cannot be queried from the launcher process: those read
+/// `unknown` here, not a guessed granted/denied. The UI shows them as "check in System
+/// Settings" instead of pretending to know.
+package enum SunshinePermission: Equatable, Sendable {
+    case granted
+    case denied
+    case unknown
+}
+
+package struct SunshinePermissions: Equatable, Sendable {
+    package let screenRecording: SunshinePermission
+    package let localNetwork: SunshinePermission
+    package let accessibility: SunshinePermission
+    package init(screenRecording: SunshinePermission = .unknown,
+                 localNetwork: SunshinePermission = .unknown,
+                 accessibility: SunshinePermission = .unknown) {
+        self.screenRecording = screenRecording
+        self.localNetwork = localNetwork
+        self.accessibility = accessibility
+    }
+}
+
+/// One client paired with Sunshine, from GET /api/clients/list (`named_certs`).
+package struct SunshinePairedClient: Equatable, Identifiable, Sendable {
+    package let id: String          // Sunshine's uuid for the client certificate
+    package let name: String
+    package let enabled: Bool
+    package let fingerprint: String
+    package init(id: String, name: String, enabled: Bool, fingerprint: String) {
+        self.id = id
+        self.name = name
+        self.enabled = enabled
+        self.fingerprint = fingerprint
+    }
+
+    /// Parses the /api/clients/list body. Pure, so a test feeds it JSON text.
+    package static func list(from data: Data) -> [SunshinePairedClient] {
+        guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let certs = root["named_certs"] as? [[String: Any]] else { return [] }
+        return certs.compactMap { cert in
+            guard let id = cert["uuid"] as? String else { return nil }
+            return SunshinePairedClient(id: id,
+                                        name: cert["name"] as? String ?? "",
+                                        enabled: cert["enabled"] as? Bool ?? true,
+                                        fingerprint: cert["fingerprint"] as? String ?? "")
+        }
+    }
+}
+
+/// Whether a client is streaming right now. Sunshine's API has no session endpoint the
+/// launcher can poll, so `streaming` is reserved and never reported yet: running reads
+/// `available`, stopped or missing reads `offline`. The UI must not show a live session
+/// state until a real source (API or log) is wired and verified on a Mac.
+package enum SunshineSessionState: Equatable, Sendable {
+    case offline
+    case available
+    case streaming
+    case unknown
 }

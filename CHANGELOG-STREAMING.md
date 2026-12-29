@@ -4,6 +4,10 @@ NX2Apple-Stream 新增串流功能的每次修复、变更都记录在这里，�
 
 ## 2026-12-29
 
+- 主机核心复核补缺口（kk）：修复自动注册 NX2Apple 应用不生效——POST /api/apps 缺 index（新应用须 -1、更新须当前 index）被 Sunshine 拒绝，客户端只看到 Desktop/Steam；注册触发从仅启动/卡片配对后扩到刷新发现 Sunshine 运行中即注册，旧命令路径自动更新，保存失败重试不再静默。内置 Sunshine 改用独立 HOME（~/Library/Application Support/NX2Apple/SunshineHome）运行与设凭据，不再与外部安装共享 ~/.config/sunshine，托管凭据接管不再覆盖用户外部账号与应用列表；运行中进程按路径区分内置/外部。PIN 配对按响应体 status 判定成败（错误 PIN 也是 HTTP 200），支持 pairing_id 待配对列表，托管密码失效时自动重新生成重试一次；Keychain 托管/外部凭据分槽存储互不覆盖，旧单槽自动迁移。打包：nxbuild.py fetch 先打包 Sunshine 再查 nxkit pin，check_bundle.sh 缺 Sunshine.app 改为失败。新增 UI 真实状态接口：SunshineStore 的 permissions（Sunshine 自身 TCC 权限启动台查不到，如实 unknown）、pairedClients（/api/clients/list）、sessionState（无会话 API，仅 offline/available）。无 Mac 真机验证，待云编译与真机确认。
+
+- tvOS 构建页 UI 收尾（zhou，纯 UI 未碰主机/Moonlight 核心）：构建页呈现状态机（待机/构建中/已构建待签名/失败，安装中与成功态预留给签名安装接口），四步进度（找设备/构建/签名/安装）逐项标完成/进行中/等待/失败，构建中带进度条；构建前检查行明示配对状态，开发者模式与签名状态暂无接口如实标注未核对；失败明示原因（构建失败附可选中复制的编译输出）并给重试入口；已配对设备可点选，设备列表接口接通前明示仍装第一台。新增文案中/英/德/法齐全。无 Mac 未编译未真机验证，待云编译与真机确认。
+
 - 串流设置卡 UI 收尾（zhou，纯 UI 未碰主机/Moonlight 核心）：PIN 输入只留数字、粘贴自动清洗、输满 4 位自动配对、配对码被拒后清空重试；配对结果行加状态点与图标区分成功/失败/进行中；显示模式改启动台分段控件并明示自动目前按电视大屏呈现；Apple TV 区收敛为构建页入口，构建目标选择与刷新移到构建页；已配对客户端、Sunshine 权限、正在串流的客户端三行占位等主机接口。新增文案中/英/德/法齐全。无 Mac 未编译未真机验证，待云编译与真机确认。
 
 - Apple TV 方向纠正：Apple TV 不传输游戏数据、不构建游戏；macOS 启动台新增专门的 tvOS 启动台构建页（串流卡片进入），构建并签名安装含 Moonlight 的 tvOS 启动台到 Apple TV，游戏与数据留在 Mac、电视只串流游戏库。iOS 维持官方每次构建签名安装启动台+传数据链路，Moonlight 随每次构建编入。

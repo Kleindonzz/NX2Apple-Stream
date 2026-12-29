@@ -7,13 +7,45 @@ import NXModel
 /// game data is transferred: games and data stay on this Mac, the TV only streams the library.
 /// Signing uses the Mac's Xcode account; pairing and Developer Mode on the TV are prerequisites
 /// the page checks and names instead of failing silently.
+///
+/// The page presents the build as a small state machine derived from what the store exposes
+/// today (`busy` plus the `appleTVStatus` code): idle, building, built but waiting on signing,
+/// and failure with its reason and a retry. Signing team/certificate and Developer Mode state
+/// have no store interface yet, so those rows say so instead of guessing (see the interface
+/// list in the streaming UI audit).
 package struct AppleTVBuildView: View {
     @ObservedObject var store: SunshineStore
     @EnvironmentObject var loc: Localizer
     @Environment(\.dismiss) private var dismiss
+    /// The Apple TV the user picked. The store still builds for the first paired device until
+    /// the structured device list lands, so the page names that instead of pretending the
+    /// pick already steers the install.
+    @State private var selectedDevice: String?
 
     package init(store: SunshineStore) {
         self.store = store
+    }
+
+    /// Where the build stands, as the page shows it. `installing` and `success` exist so the
+    /// signing/install interface can drive them without reshaping the page; nothing sets them
+    /// yet because the store stops at `built-needs-signing`.
+    private enum Phase: Equatable {
+        case idle
+        case building
+        case installing
+        case needsSigning
+        case success
+        case failure(String)
+    }
+
+    private var phase: Phase {
+        if store.busy { return .building }
+        guard let status = store.appleTVStatus else { return .idle }
+        switch status {
+        case "built-needs-signing": return .needsSigning
+        case "installed": return .success
+        default: return .failure(status)
+        }
     }
 
     package var body: some View {
@@ -36,32 +68,20 @@ package struct AppleTVBuildView: View {
                 }
                 .compactFrame(minWidth: 220)
                 .accessibilityLabel(loc.t("stream.clientTarget"))
+                .disabled(store.busy)
             }
-            GroupBox(loc.t("stream.appleTVDevices")) {
-                if store.appleTVs.isEmpty {
-                    Text(loc.t("stream.appleTVHint"))
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                } else {
-                    VStack(alignment: .leading, spacing: 6) {
-                        ForEach(store.appleTVs, id: \.self) { device in
-                            Label(device, systemImage: "appletv")
-                                .lineLimit(1)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-            if let status = store.appleTVStatus {
-                Text(statusText(status))
-                    .foregroundStyle(.orange)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            devicesBox
+            prerequisitesBox
+            progressBox
+            resultRow
             HStack {
                 Button(loc.t("stream.refresh")) { store.refreshAppleTVs() }
+                    .disabled(store.busy)
                 Spacer()
                 if store.busy { DSSpinner() }
-                Button(loc.t("stream.appleTVBuild")) { store.buildInstallAppleTV() }
+                Button(loc.t(isFailure ? "stream.appleTVRetry" : "stream.appleTVBuild")) {
+                    store.buildInstallAppleTV()
+                }
                 .disabled(store.busy)
                 .keyboardShortcut(.defaultAction)
             }
@@ -69,6 +89,232 @@ package struct AppleTVBuildView: View {
         .padding(24)
         .frame(width: 560)
         .onAppear { store.refreshAppleTVs() }
+        .onChange(of: store.appleTVs) { devices in
+            if selectedDevice == nil || !devices.contains(selectedDevice ?? "") {
+                selectedDevice = devices.first
+            }
+        }
+    }
+
+    private var isFailure: Bool {
+        if case .failure = phase { return true }
+        return false
+    }
+
+    // MARK: Devices
+
+    private var devicesBox: some View {
+        GroupBox(loc.t("stream.appleTVDevices")) {
+            if store.appleTVs.isEmpty {
+                Text(loc.t("stream.appleTVHint"))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(store.appleTVs, id: \.self) { device in
+                        Button {
+                            selectedDevice = device
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: device == selectedDevice
+                                      ? "largecircle.fill.circle" : "circle")
+                                Label(device, systemImage: "appletv")
+                                    .lineLimit(1)
+                                Spacer()
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(store.busy)
+                        .accessibilityAddTraits(device == selectedDevice ? .isSelected : [])
+                    }
+                    if store.appleTVs.count > 1 {
+                        Text(loc.t("stream.appleTVSelectHint"))
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    // MARK: Prerequisites (pairing, Developer Mode, signing)
+
+    private var prerequisitesBox: some View {
+        GroupBox(loc.t("stream.appleTVPrereqs")) {
+            VStack(alignment: .leading, spacing: 6) {
+                prereqRow(title: loc.t("stream.appleTVPairing"),
+                          state: store.appleTVs.isEmpty ? .missing : .ready,
+                          detail: store.appleTVs.isEmpty
+                              ? loc.t("stream.appleTVPairingMissing")
+                              : loc.t("stream.appleTVPairingReady"))
+                prereqRow(title: loc.t("stream.appleTVDeveloperMode"),
+                          state: .unknown,
+                          detail: loc.t("stream.appleTVDeveloperModeHint"))
+                prereqRow(title: loc.t("stream.appleTVSigning"),
+                          state: phase == .needsSigning ? .missing : .unknown,
+                          detail: phase == .needsSigning
+                              ? loc.t("stream.appleTVSigningMissing")
+                              : loc.t("stream.appleTVSigningHint"))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private enum PrereqState { case ready, missing, unknown }
+
+    private func prereqRow(title: String, state: PrereqState, detail: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: state == .ready ? "checkmark.circle.fill"
+                  : state == .missing ? "exclamationmark.circle.fill" : "questionmark.circle")
+                .foregroundStyle(state == .ready ? .green : state == .missing ? .orange : .secondary)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                Text(detail)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer()
+        }
+    }
+
+    // MARK: Progress
+
+    private var progressBox: some View {
+        GroupBox(loc.t("stream.appleTVProgress")) {
+            VStack(alignment: .leading, spacing: 6) {
+                stepRow(title: loc.t("stream.appleTVStepDevice"), state: deviceStepState)
+                stepRow(title: loc.t("stream.appleTVStepBuild"), state: buildStepState)
+                stepRow(title: loc.t("stream.appleTVStepSign"), state: signStepState)
+                stepRow(title: loc.t("stream.appleTVStepInstall"), state: installStepState)
+                if store.busy {
+                    ProgressView()
+                        .progressViewStyle(.linear)
+                        .accessibilityLabel(loc.t("stream.appleTVBuilding"))
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private enum StepState { case done, current, pending, failed }
+
+    private var deviceStepState: StepState {
+        if case .failure("no-device") = phase { return .failed }
+        return store.appleTVs.isEmpty ? .pending : .done
+    }
+
+    private var buildStepState: StepState {
+        switch phase {
+        case .building: return .current
+        case .needsSigning, .installing, .success: return .done
+        case .failure(let code): return code.hasPrefix("build-failed") || code == "no-source" ? .failed : .pending
+        case .idle: return .pending
+        }
+    }
+
+    private var signStepState: StepState {
+        switch phase {
+        case .needsSigning: return .failed
+        case .installing, .success: return .done
+        default: return .pending
+        }
+    }
+
+    private var installStepState: StepState {
+        switch phase {
+        case .installing: return .current
+        case .success: return .done
+        default: return .pending
+        }
+    }
+
+    private func stepRow(title: String, state: StepState) -> some View {
+        HStack(spacing: 8) {
+            Group {
+                switch state {
+                case .done:
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                case .current:
+                    DSSpinner(size: 14)
+                case .pending:
+                    Image(systemName: "circle").foregroundStyle(.secondary)
+                case .failed:
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.red)
+                }
+            }
+            .frame(width: 18)
+            Text(title)
+                .foregroundStyle(state == .pending ? .secondary : .primary)
+            Spacer()
+            Text(loc.t(stepStateKey(state)))
+                .font(.callout)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func stepStateKey(_ state: StepState) -> String {
+        switch state {
+        case .done: return "stream.appleTVStep.done"
+        case .current: return "stream.appleTVStep.working"
+        case .pending: return "stream.appleTVStep.pending"
+        case .failed: return "stream.appleTVStep.failed"
+        }
+    }
+
+    // MARK: Result
+
+    @ViewBuilder
+    private var resultRow: some View {
+        switch phase {
+        case .idle:
+            EmptyView()
+        case .building:
+            Label(loc.t("stream.appleTVBuilding"), systemImage: "hammer")
+                .foregroundStyle(.secondary)
+        case .installing:
+            Label(loc.t("stream.appleTVInstalling"), systemImage: "arrow.down.app")
+                .foregroundStyle(.secondary)
+        case .needsSigning:
+            Label(statusText("built-needs-signing"), systemImage: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+                .fixedSize(horizontal: false, vertical: true)
+        case .success:
+            Label(loc.t("stream.appleTVInstalled"), systemImage: "checkmark.circle.fill")
+                .foregroundStyle(.green)
+                .fixedSize(horizontal: false, vertical: true)
+        case .failure(let code):
+            VStack(alignment: .leading, spacing: 4) {
+                Label(failureTitle(code), systemImage: "xmark.octagon.fill")
+                    .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let detail = failureDetail(code) {
+                    Text(detail)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+
+    private func failureTitle(_ code: String) -> String {
+        if code.hasPrefix("build-failed") { return loc.t("stream.appleTVStatus.build-failed") }
+        return statusText(code)
+    }
+
+    /// The compiler tail the store appends after `build-failed: `, shown as selectable detail
+    /// under the plain-language failure line.
+    private func failureDetail(_ code: String) -> String? {
+        guard code.hasPrefix("build-failed:") else { return nil }
+        let detail = String(code.dropFirst("build-failed:".count))
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return detail.isEmpty ? nil : detail
     }
 
     private func statusText(_ status: String) -> String {

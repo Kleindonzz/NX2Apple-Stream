@@ -30,6 +30,48 @@ final class SunshineHostTests: XCTestCase {
         XCTAssertEqual(SystemSunshineHost(bundleResources: nil, home: "/Users/test").candidates.count, 2)
     }
 
+    func testParseRunningPathTellsBundledFromExternal() {
+        let bundled = "123 /Applications/NX2Apple.app/Contents/Resources/Sunshine.app/Contents/MacOS/Sunshine"
+        XCTAssertEqual(SystemSunshineHost.parseRunningPath(from: bundled),
+                       "/Applications/NX2Apple.app/Contents/Resources/Sunshine.app")
+        let external = "456 /Applications/Sunshine.app/Contents/MacOS/Sunshine --some-flag"
+        XCTAssertEqual(SystemSunshineHost.parseRunningPath(from: external), "/Applications/Sunshine.app")
+        XCTAssertNil(SystemSunshineHost.parseRunningPath(from: ""))
+    }
+
+    func testRegistrationAddsWithIndexMinusOneAndUpdatesStaleCommand() {
+        let desktop: [String: Any] = ["name": "Desktop", "cmd": ""]
+        let added = SunshineApps.registration(existing: [desktop], launcherPath: "/Applications/NX2Apple.app")
+        XCTAssertEqual(added?["index"] as? Int, -1)
+        XCTAssertEqual(added?["name"] as? String, "NX2Apple")
+
+        let stale: [String: Any] = ["name": "NX2Apple", "cmd": "/usr/bin/open -a \"/Old/NX2Apple.app\""]
+        let updated = SunshineApps.registration(existing: [desktop, stale],
+                                                launcherPath: "/Applications/NX2Apple.app")
+        XCTAssertEqual(updated?["index"] as? Int, 1)
+        XCTAssertTrue((updated?["cmd"] as? String ?? "").contains("/Applications/NX2Apple.app"))
+
+        let current: [String: Any] = [
+            "name": "NX2Apple",
+            "cmd": SunshineApps.launcherCommand(launcherPath: "/Applications/NX2Apple.app"),
+        ]
+        XCTAssertNil(SunshineApps.registration(existing: [current],
+                                               launcherPath: "/Applications/NX2Apple.app"))
+    }
+
+    func testPairedClientListParsesNamedCerts() {
+        let json = Data("""
+        {"named_certs":[{"name":"iPhone","uuid":"abc","enabled":true,"fingerprint":"AA:BB"}],
+         "status":true}
+        """.utf8)
+        let clients = SunshinePairedClient.list(from: json)
+        XCTAssertEqual(clients.count, 1)
+        XCTAssertEqual(clients.first?.id, "abc")
+        XCTAssertEqual(clients.first?.name, "iPhone")
+        XCTAssertEqual(clients.first?.enabled, true)
+        XCTAssertTrue(SunshinePairedClient.list(from: Data("{}".utf8)).isEmpty)
+    }
+
     func testAppsJSONListsEachGameWithItsCommand() throws {
         let data = SunshineApps.json(games: [.init(name: "Example", command: "open /Games/Example.app")])
         let root = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
