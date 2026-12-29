@@ -3,6 +3,7 @@ import AppKit
 import GameController
 import NXCore
 import NXModel
+import NXLauncher
 
 /// The streaming library: what the phone or TV sees when it opens the NX2Apple Sunshine app.
 /// TV mode is a 16:9 big-screen grid (large covers, large type, a clear focus ring) for viewing
@@ -116,7 +117,7 @@ struct StreamingLibraryView: View {
             .frame(width: cellWidth, height: mode == .ios ? cellWidth : cellWidth * 9 / 16)
             .clipShape(RoundedRectangle(cornerRadius: mode == .ios ? 14 : 18))
             .overlay(RoundedRectangle(cornerRadius: mode == .ios ? 14 : 18)
-                .strokeBorder(focused ? Color.yellow : Color.clear, lineWidth: 5))
+                .strokeBorder(focused ? DS.Color.accent : Color.clear, lineWidth: 5))
             .opacity(game.isReady ? 1 : 0.45)
             .scaleEffect(focused ? 1.04 : 1)
             Text(game.customName.isEmpty ? game.name : game.customName)

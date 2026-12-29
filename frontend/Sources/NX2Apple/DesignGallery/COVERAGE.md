@@ -4,9 +4,9 @@ Written by `GalleryCoverageTests` from `GalleryCoverage.swift`: every View type 
 popover and alert, every notice and every case of the state enums the views switch on, with the gallery's scenes
 (`GalleryScene.id`) that show it, or the reason none can. After a change:
 `NX_WRITE_COVERAGE=1 swift test --package-path frontend --filter GalleryCoverageTests`. The gallery has
-350 scenes.
+353 scenes.
 
-## Views: 246 of 256 in a scene
+## Views: 246 of 258 in a scene
 
 | View | Scenes |
 |---|---|
@@ -14,6 +14,7 @@ popover and alert, every notice and every case of the state enums the views swit
 | `ActivityLogSheet` | `activityLog`, `activityLogEmpty` |
 | `AmiiboView` | `amiibo` |
 | `AppCard` | `settings`, `desktop-appAvailable` |
+| `AppleTVBuildView` | Reason: The streaming surfaces read the live host on appear: the Apple TV page lists paired devices with devicectl, the streaming library watches the gamepad and installs a global key monitor and reads the real artwork cache. A fixture scene must not touch any of that, so these are checked on a Mac with a paired Apple TV. |
 | `ArtworkFill` | `libraryGames`, `consoleHome` |
 | `ArtworkOutcomeBadge` | `desktop-queueEveryState` |
 | `ArtworkPanel` | `desktop-artworkHero`, `desktop-artworkThumbnail` |
@@ -257,6 +258,7 @@ popover and alert, every notice and every case of the state enums the views swit
 | `StickDeadzoneCard` | `settingsControls` |
 | `StickVisualizer` | `settingsControls` |
 | `StreamingCard` | `settings` |
+| `StreamingLibraryView` | Reason: The streaming surfaces read the live host on appear: the Apple TV page lists paired devices with devicectl, the streaming library watches the gamepad and installs a global key monitor and reads the real artwork cache. A fixture scene must not touch any of that, so these are checked on a Mac with a paired Apple TV. |
 | `SupportedGameRow` | `supportedGames` |
 | `SupportedGamesSheet` | `supportedGames` |
 | `TargetCard` | `gamePage`, `wizardPlatform` |
@@ -267,7 +269,7 @@ popover and alert, every notice and every case of the state enums the views swit
 | `UpstreamPicker` | `nxkitEngine`, `desktop-mngBlocked` |
 | `UpstreamVersionPill` | `buildsIdle`, `desktop-engineDropdown` |
 
-## Presentations: 37 of 44 in a scene
+## Presentations: 37 of 45 in a scene
 
 | Presentation | Scenes |
 |---|---|
@@ -313,6 +315,7 @@ popover and alert, every notice and every case of the state enums the views swit
 | `PlayersCard.swift .sheet LauncherConfirmSheet` | `confirmRemovePlayer` |
 | `ShellCopySheet.swift .sheet ShellCopySheet` | `shellCopy` |
 | `StaleFrameworksPrompt.swift .sheet LauncherConfirmSheet` | `confirmStaleFrameworks` |
+| `StreamingCard.swift .sheet AppleTVBuildView` | Reason: The streaming surfaces read the live host on appear: the Apple TV page lists paired devices with devicectl, the streaming library watches the gamepad and installs a global key monitor and reads the real artwork cache. A fixture scene must not touch any of that, so these are checked on a Mac with a paired Apple TV. |
 | `ToolsCard.swift .sheet DSSheet` | `invalidXcode` |
 | `ToolsCard.swift .sheet LauncherConfirmSheet` | `confirmEngineChannel` |
 
@@ -331,7 +334,7 @@ popover and alert, every notice and every case of the state enums the views swit
 | `hero.switch2` | `librarySwitch2` |
 | `library.skippedBanner` | `libraryNoticeWarning` |
 
-## States: 285 of 285 in a scene
+## States: 288 of 288 in a scene
 
 | State | Scenes |
 |---|---|
@@ -402,6 +405,9 @@ popover and alert, every notice and every case of the state enums the views swit
 | `BuildFailureKind.freeAccountLimit` | `buildFailure-freeAccountLimit` |
 | `BuildFailureKind.appIDLimit` | `buildFailure-appIDLimit` |
 | `BuildFailureKind.deviceTransfer` | `buildFailure-deviceTransfer` |
+| `BuildFailureKind.compileError` | `buildFailure-compileError` |
+| `BuildFailureKind.signingError` | `buildFailure-signingError` |
+| `BuildFailureKind.certificateError` | `buildFailure-certificateError` |
 | `BuildFailureKind.cloudFolder` | `buildFailure-cloudFolder` |
 | `BuildFailureKind.volumeFormat` | `buildFailure-volumeFormat` |
 | `BuildFailureKind.devicePairing` | `buildFailure-devicePairing` |
@@ -627,3 +633,4 @@ popover and alert, every notice and every case of the state enums the views swit
 - A popover or an alert: AppKit draws it in its own window, which a capture of the scene cannot hold. The scene shows what opens it. `OnboardingKeysContent.swift .popover VStack`, `LibraryArtworkState.swift .popover Text`, `LauncherInfoHelp.swift .popover VStack`, `LauncherDropdown.swift .popover LauncherDropdownList`, `EngineSwitcherCard.swift .popover EngineDropdownPanel`, `LauncherView.swift .alert Text`, `CheatsView.swift .alert Text`, `Popped`
 - A context menu: macOS draws its items as a menu. `LibraryCardContextMenuContent`
 - The app's roots: they choose the onboarding, the launcher or the console demo, whose scenes show what they draw. `RootView`, `ConsoleInLanguage`, `ConsoleDemoView`
+- The streaming surfaces read the live host on appear: the Apple TV page lists paired devices with devicectl, the streaming library watches the gamepad and installs a global key monitor and reads the real artwork cache. A fixture scene must not touch any of that, so these are checked on a Mac with a paired Apple TV. `AppleTVBuildView`, `StreamingLibraryView`, `StreamingCard.swift .sheet AppleTVBuildView`

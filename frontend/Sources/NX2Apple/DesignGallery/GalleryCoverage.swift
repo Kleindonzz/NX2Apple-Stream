@@ -315,6 +315,8 @@ enum GalleryCoverage {
         ("A context menu: macOS draws its items as a menu.", ["LibraryCardContextMenuContent"]),
         ("The app's roots: they choose the onboarding, the launcher or the console demo, whose scenes show what they draw.",
          ["RootView", "ConsoleInLanguage", "ConsoleDemoView"]),
+        ("The streaming surfaces read the live host on appear: the Apple TV page lists paired devices with devicectl, the streaming library watches the gamepad and installs a global key monitor and reads the real artwork cache. A fixture scene must not touch any of that, so these are checked on a Mac with a paired Apple TV.",
+         ["AppleTVBuildView", "StreamingLibraryView", "StreamingCard.swift .sheet AppleTVBuildView"]),
     ]
 
     /// The reason for `item`, nil when none is given.

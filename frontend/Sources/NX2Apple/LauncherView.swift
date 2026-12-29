@@ -28,7 +28,7 @@ struct LauncherView: View {
     private let enterConsole: (() -> Void)?   // nil until the console mode is wired: no entry button, no prompt
     private let injectedDriver: Bool
     @StateObject private var consoleDriver: AnyConsoleDriver
-    @State private var controllerSheet = false
+    @State var controllerSheet = false
     @FocusState var searchFocused: Bool
     @State var artwork: [UUID: NSImage] = [:]   // card size
     @State var heroArtwork: (id: UUID, image: NSImage)?   // the hero game's, at the size the hero needs
@@ -44,7 +44,7 @@ struct LauncherView: View {
     @StateObject var mngMigration: MngSaveMigrationCoordinator
     @State var launchError: String?
     @State var removing: LibraryGame?
-    @State private var selectingGames = false   // the Build selected games sheet (BuildSelectedSheet.swift)
+    @State var selectingGames = false   // the Build selected games sheet (BuildSelectedSheet.swift)
     @State var batchRefreshOpen = false
     @State var missingImgGuideFor: MissingImgGuideContext?
     @State var rebuildSheetGame: LibraryGame?
@@ -54,9 +54,9 @@ struct LauncherView: View {
     @State var skippedItemsOpen = false
     @State var renaming: LibraryGame?   // the game whose Rename sheet is open (RenameGameSheet.swift)
     @State var optionsFor: UUID?
-    @State private var controllerMappingOpen = false
-    @State private var freeSpaceFor: UUID?   // the game whose Free space sheet is open
-    @State private var controlsOpen = false
+    @State var controllerMappingOpen = false
+    @State var freeSpaceFor: UUID?   // the game whose Free space sheet is open
+    @State var controlsOpen = false
     @State private var controlsCancelRequest = 0   // the controller's B in the Controls sheet: asks to leave like Cancel
     @State var savesFor: UUID?   // the game whose Saves sheet is open (SaveTransfer.swift)
     @State var cheatsFor: UUID?  // the game whose Cheats sheet is open (CheatsView.swift)
@@ -783,25 +783,6 @@ struct LauncherView: View {
         }
     }
 
-    private func openKeysSettingsFromDiagnostics() {
-        skippedItemsOpen = false
-        page = .settings
-        settingsCategory = .tools
-    }
-
-    /// The scope a controller acts in when no menu is open: the innermost sheet, else the window.
-    var currentPadScope: String {
-        dropdowns.custom != nil ? "engineDropdown" : stores.seedCompression.phase != nil ? "seedCompress" : (devices.shellCopy != nil || devices.shellWaiting) ? "shellCopy" : updates.showUpdateSheet ? "update" : updates.uninstallPlan != nil ? "uninstall" : mngMigration.isActive ? "mngmigration" : cloudGate.isActive ? "cloudsave" : selectingGames ? "batch" : controllerSheet ? "console.controllers" : controllerMappingOpen ? "controls" : batchRefreshOpen ? "batchRefresh" : missingImgGuideFor != nil ? "imgGuide" : rebuildSheetGame != nil ? "rebuildMode" : artworkEditor != nil ? "artwork" : savesFor != nil ? "saves" : cheatsFor != nil ? "cheats" : amiiboFor != nil ? "amiibo" : freeSpaceFor != nil ? "free" : stores.buildFiles.confirming != nil ? "buildfiles" : deleting != nil ? "delete" : removing != nil ? "remove" : skippedItemsOpen ? "skipped" : activityLogOpen ? "activity" : supportedGames != nil ? "supported" : renaming != nil ? "rename" : optionsFor != nil ? "launch" : controlsOpen ? "controls" : "main"
-    }
-
     /// The space the collection row keeps around its cards for the focus ring (PadFocus draws it 4 pt outside a target).
     static let ringRoom: CGFloat = 10   // the focused artwork's scale and ring (DSCardRoom), given back outside
-}
-
-/// What the state gallery opens the launcher with (DesignGallery): the default is a player's launch.
-struct LauncherGalleryState {
-    var profileHelpOpen = false
-    var resignNote: String?
-    var buildLogOpen = false
-    var signatureExpiry: [UUID: Date] = [:]
 }

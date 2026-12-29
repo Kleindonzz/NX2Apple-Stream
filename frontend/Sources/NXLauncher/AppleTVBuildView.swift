@@ -170,7 +170,7 @@ package struct AppleTVBuildView: View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Image(systemName: state == .ready ? "checkmark.circle.fill"
                   : state == .missing ? "exclamationmark.circle.fill" : "questionmark.circle")
-                .foregroundStyle(state == .ready ? .green : state == .missing ? .orange : .secondary)
+                .foregroundStyle(state == .ready ? DS.Color.statusReady : state == .missing ? DS.Color.statusWarning : .secondary)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                 Text(detail)
@@ -238,13 +238,13 @@ package struct AppleTVBuildView: View {
             Group {
                 switch state {
                 case .done:
-                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(DS.Color.statusSuccess)
                 case .current:
                     DSSpinner(size: 14)
                 case .pending:
                     Image(systemName: "circle").foregroundStyle(.secondary)
                 case .failed:
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(.red)
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(DS.Color.statusError)
                 }
             }
             .frame(width: 18)
@@ -281,16 +281,16 @@ package struct AppleTVBuildView: View {
                 .foregroundStyle(.secondary)
         case .needsSigning:
             Label(statusText("built-needs-signing"), systemImage: "exclamationmark.triangle.fill")
-                .foregroundStyle(.orange)
+                .foregroundStyle(DS.Color.statusWarning)
                 .fixedSize(horizontal: false, vertical: true)
         case .success:
             Label(loc.t("stream.appleTVInstalled"), systemImage: "checkmark.circle.fill")
-                .foregroundStyle(.green)
+                .foregroundStyle(DS.Color.statusSuccess)
                 .fixedSize(horizontal: false, vertical: true)
         case .failure(let code):
             VStack(alignment: .leading, spacing: 4) {
                 Label(failureTitle(code), systemImage: "xmark.octagon.fill")
-                    .foregroundStyle(.red)
+                    .foregroundStyle(DS.Color.statusError)
                     .fixedSize(horizontal: false, vertical: true)
                 if let detail = failureDetail(code) {
                     Text(detail)
