@@ -27,20 +27,9 @@
 #   - a pull request → the same artifact, but only on the tip of its stack and only when it changes a packaging file (.github/scripts/build_wanted.py
 #     lists them) or has the label full-build. Every other PR reports the job as skipped (CONTRIBUTING.md, "CI on stacks")
 #   - workflow_dispatch      → artifact only, or on a tag ref the same as a push of that tag
-name: Build the NX2Apple app (macOS)
+name: Build NX2Apple macOS (online)
 
 on:
-  push:
-    branches: [main]
-    tags: ['v*']
-    # GitHub does not evaluate path filters for tag pushes: every v* tag builds. On main only a change to these paths builds.
-    paths: ['frontend/**', 'tools/engine.py', 'tools/release_manifest.py', 'tools/requirements-release.txt', 'patches/**', '.upstream-ref', '.github/workflows/build-mac-app.yml']
-  # No paths filter here: a workflow that does not start reports nothing. The `stack` job decides per job whether a pull request builds the app
-  # (it is the tip of its stack, and it changes a packaging file or has the label full-build), see .github/scripts/build_wanted.py.
-  # Explicit types: omit `ready_for_review` so promoting an already-tested draft PR does not rerun the same SHA.
-  # Not `edited` or `labeled` (GitHub sends `edited` when it retargets a stack, and the second run only cancels the first).
-  pull_request:
-    types: [opened, synchronize, reopened]
   workflow_dispatch:
     inputs:
       release_without_rc:
@@ -124,14 +113,14 @@ jobs:
   icon:
     needs: icon-cache
     if: ${{ startsWith(github.ref, 'refs/tags/') || needs.icon-cache.outputs.hit != 'true' }}
-    runs-on: [self-hosted, macOS, ARM64]
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Use the local Xcode on self-hosted
-        run: if [ "$RUNNER_ENVIRONMENT" = "self-hosted" ]; then echo "DEVELOPER_DIR=$(xcode-select -p)" >> "$GITHUB_ENV"; else echo "DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer" >> "$GITHUB_ENV"; fi
+      - name: Use Xcode 27.2
+        run: echo "DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer" >> "$GITHUB_ENV"
       - name: Compile AppIcon.icon
         shell: bash
         run: |
@@ -181,7 +170,7 @@ jobs:
     if: ${{ !cancelled() && (needs.stack.result != 'success' || (needs.stack.outputs.is_tip == 'true' && needs.stack.outputs.build == 'true')) && needs.icon-cache.result == 'success' && (needs.icon.result == 'success' || needs.icon.result == 'skipped') }}
     # The same runner and compiler as tests.yml: the app that is shipped is compiled by the Xcode that the tests ran with. On macos-latest (Xcode 26.6)
     # a closure that Xcode 27.2 accepts failed only here, in #467, after the tests had passed.
-    runs-on: [self-hosted, macOS, ARM64]
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -204,14 +193,13 @@ jobs:
           name: app-icon
           path: ${{ runner.temp }}/app-icon
 
-      - name: Use the local Xcode on self-hosted
-        run: if [ "$RUNNER_ENVIRONMENT" = "self-hosted" ]; then echo "DEVELOPER_DIR=$(xcode-select -p)" >> "$GITHUB_ENV"; else echo "DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer" >> "$GITHUB_ENV"; fi
+      - name: Use Xcode 27.2
+        run: echo "DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer" >> "$GITHUB_ENV"
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        if: runner.environment != 'self-hosted'
         with:
           python-version: '3.14'
       - name: Install the signing tool's package
-        run: python3 -m pip install --user --break-system-packages -r tools/requirements-release.txt
+        run: python3 -m pip install -r tools/requirements-release.txt
 
       - name: Signing key (a warning without one, a failure with a key that does not match)
         if: startsWith(github.ref, 'refs/tags/')
