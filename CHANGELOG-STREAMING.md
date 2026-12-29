@@ -4,6 +4,8 @@ NX2Apple-Stream 新增串流功能的每次修复、变更都记录在这里，�
 
 ## 2026-12-29
 
+- Moonlight 核心最小闭环集成（jielun 第 1 项 v2，取代 v1）：frontend-ios 新增 MoonlightCore（主机模型、phase 状态机、Bonjour _nvstream._tcp 发现、保存/配对标记持久化、MoonlightTransport 协议缝）与 MoonlightCommonC（vendored moonlight-common-c GPL-3.0 + enet 1.3.13/nanors MIT，LICENSE 与署名保留）；StreamingView 改 core 驱动、TODO(core) 移除，状态机按 zhou 接口含 reconnecting（断线重连/返回，手动退出与异常断线文案分开）；串流参数按 kk 约定：条目名固定 NX2Apple 默认直达游戏库找不到回退列表不自动连 Desktop，iPhone 默认 1080p60/20Mbps/HEVC 回退 H.264，Apple TV 4K60/40Mbps/HEVC 码率可调，PIN 客户端生成 4 位在 Mac 设置卡输入、被拒不重试同 PIN，TXT 不依赖以 serverinfo 为准保留手动 IP。仍缺 OpenSSL/mbedTLS，vendored .c 继续排除只编 shim，transport 占位连接诚实落 coreUnavailable 不假装串流；OpenSSL 预编译依赖包已备给 jielun。GPL-3.0：C 核心链入共用启动台后整个 app 分发受 GPL-3.0 约束，仓库公开即源码、Release 放链接与 commit、app 内附 Moonlight LICENSE（kk 约定）。未编译未真机验证，待云编译与真机确认。
+
 - 修复 macOS 云编译 Build 步失败（52475211943、52476514813 均 exit 1）：StreamingLibraryView 用了 macOS 14 的双参 onChange，部署目标 macOS 13 编不过，改回单参；StreamingCard 把 SunshinePermissions 结构体与 .unknown 比较，改为三项权限全 unknown 才显示未知态。待云编译确认，未真机验证。
 
 - 修复 tests 的 Qt front end 失败：stream.appleTVStatus.* 与 stream.displayMode.* 是运行时拼出的动态本地化键（StreamingCard/AppleTVBuildView），此前未登记在 frontend/Tests/l10n-key-rules.json 的 dynamicKeys，test_localization_keys.py 把它们判为未使用键而失败（d206831 引入 appleTVStatus 键后开始）。补登记两条 dynamicKeys；另删除无任何源码使用的 stream.waitingInterface 键（10 语同步），它同样会被判未使用键。Patch queue 失败为既有问题（82b2015 及更早已同因失败，与本次串流集成无关），另行处理。

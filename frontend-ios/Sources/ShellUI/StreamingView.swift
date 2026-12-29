@@ -1,5 +1,5 @@
 import SwiftUI
-import Network
+import MoonlightCore
 
 /// Streaming page: find or add the Mac running NX2Apple-Stream, pair with it, then connect
 /// straight into its launcher library. Discovery uses Bonjour for the Moonlight/Sunshine
@@ -14,35 +14,29 @@ import Network
 /// frontend-ios makes the whole iOS/tvOS app GPL-3.0 when distributed; until that integration
 /// lands, connecting ends in the explicit core-unavailable state instead of pretending to
 /// stream. Use NXStream meanwhile: it auto-opens the NX2Apple launcher app on the Mac.
-/// TODO(core): drive `phase` from the Moonlight client (discovering/pairing with the real PIN/
-/// connecting/streaming/disconnected with a reason) and mark paired hosts from its host list.
+/// The Moonlight core (MoonlightCore) drives discovery, pairing with the real PIN, connecting,
+/// streaming and disconnected-with-reason, and marks paired hosts in its host list. Until the
+/// protocol transport is linked, the core reports coreUnavailable instead of pretending.
 public struct StreamingView: View {
-    /// Where the selected host is in the pair-and-connect flow.
-    private enum Phase: Equatable {
-        case idle            // a host is selected, nothing started
-        case pairing         // PIN on screen, waiting for the Mac to accept it
-        case connecting      // paired, opening the stream into the library
-        case inLibrary       // streaming the Mac launcher library
-        case failed(String)  // reason shown to the player, retry offered
-        case coreUnavailable // Moonlight core not integrated yet (current reality)
-    }
-
     @Environment(\.dismiss) private var dismiss
-    @State private var savedHosts: [String] = UserDefaults.standard.stringArray(forKey: "streaming.hosts") ?? []
-    @State private var discovered: [String] = []
-    @State private var searching = true
+    @StateObject private var core = StreamingCore()
     @State private var newHost = ""
-    @State private var selected: String? = UserDefaults.standard.string(forKey: "streaming.lastHost")
-    @State private var phase: Phase = .idle
-    private let browser = NWBrowser(for: .bonjour(type: "_nvstream._tcp", domain: nil), using: .tcp)
 
     public init() {}
+
+    private var phase: StreamingPhase { core.phase }
+    private var discovered: [StreamingHost] {
+        if case .found(let hosts) = core.discovery { return hosts }
+        return []
+    }
+    private var searching: Bool { core.discovery == .searching }
+    private var selected: String? { core.selectedAddress }
 
     public var body: some View {
         NavigationStack {
             List {
                 discoverySection
-                if !savedHosts.isEmpty { savedSection }
+                if !core.savedHosts.isEmpty { savedSection }
                 manualSection
                 if let selected { connectionSection(selected) }
             }
@@ -53,8 +47,8 @@ public struct StreamingView: View {
                 }
             }
         }
-        .onAppear { startDiscovery() }
-        .onDisappear { browser.cancel() }
+        .onAppear { core.startDiscovery() }
+        .onDisappear { core.stopDiscovery() }
     }
 
     // MARK: - Host discovery
@@ -68,8 +62,10 @@ public struct StreamingView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            ForEach(discovered, id: \.self) { host in
-                hostRow(host, badge: ShellStrings.text("Found on this network"))
+            ForEach(discovered) { host in
+                hostRow(host, badge: host.isPaired
+                        ? ShellStrings.text("Paired")
+                        : ShellStrings.text("Found on this network"))
             }
         } header: {
             HStack {
@@ -81,12 +77,14 @@ public struct StreamingView: View {
 
     private var savedSection: some View {
         Section(ShellStrings.text("Saved hosts")) {
-            ForEach(savedHosts, id: \.self) { host in
-                hostRow(host, badge: discovered.contains(host)
-                        ? ShellStrings.text("Online")
-                        : ShellStrings.text("Not seen on this network"))
+            ForEach(core.savedHosts) { host in
+                hostRow(host, badge: host.isPaired
+                        ? ShellStrings.text("Paired")
+                        : (host.isOnline
+                            ? ShellStrings.text("Online")
+                            : ShellStrings.text("Not seen on this network")))
             }
-            .onDelete(perform: removeHosts)
+            .onDelete { core.removeHosts(at: $0) }
         }
     }
 
@@ -100,35 +98,34 @@ public struct StreamingView: View {
                     .textInputAutocapitalization(.never)
                     #endif
                 Button(ShellStrings.text("Add")) { addHost() }
-                    .disabled(!isValidHost(newHost))
+                    .disabled(!StreamingCore.isValidHost(newHost))
             }
-            if !newHost.isEmpty && !isValidHost(newHost) {
+            if !newHost.isEmpty && !StreamingCore.isValidHost(newHost) {
                 Text(ShellStrings.text("That does not look like an address or host name."))
                     .foregroundStyle(.orange)
             }
         }
     }
 
-    private func hostRow(_ host: String, badge: String) -> some View {
+    private func hostRow(_ host: StreamingHost, badge: String) -> some View {
         Button {
-            selected = host
-            phase = .idle
+            core.select(address: host.address)
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: "desktopcomputer")
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(host)
+                    Text(host.name)
                     Text(badge).font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
-                if selected == host {
+                if selected == host.address {
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                 }
             }
             .contentShape(Rectangle())
         }
         .foregroundStyle(.primary)
-        .accessibilityLabel(host)
+        .accessibilityLabel(host.name)
         .accessibilityValue(badge)
     }
 
@@ -146,7 +143,7 @@ public struct StreamingView: View {
         HStack(spacing: 6) {
             step(ShellStrings.text("Find"), done: true, active: phase == .idle)
             stepDivider
-            step(ShellStrings.text("Pair"), done: isPastPairing, active: phase == .pairing)
+            step(ShellStrings.text("Pair"), done: isPastPairing, active: isPairing)
             stepDivider
             step(ShellStrings.text("Connect"), done: phase == .inLibrary, active: phase == .connecting)
             stepDivider
@@ -156,6 +153,7 @@ public struct StreamingView: View {
     }
 
     private var isPastPairing: Bool { phase == .connecting || phase == .inLibrary }
+    private var isPairing: Bool { if case .pairing = phase { return true }; return false }
 
     private func step(_ title: String, done: Bool, active: Bool) -> some View {
         Label(title, systemImage: done ? "checkmark.circle.fill" : "circle")
@@ -173,103 +171,54 @@ public struct StreamingView: View {
         case .idle:
             Text(ShellStrings.text("Pairing shows a PIN here. Type it on the Mac under Settings, Streaming, and the stream opens straight into the launcher library."))
                 .foregroundStyle(.secondary)
-            Button(ShellStrings.text("Pair and open the library")) { startPairing(host) }
-        case .pairing:
-            // TODO(core): replace the placeholder PIN with the one the Moonlight client generates.
+            Button(ShellStrings.text("Pair and open the library")) { core.startPairing() }
+        case .pairing(let pin):
             VStack(spacing: 8) {
                 Text(ShellStrings.text("Type this PIN on the Mac"))
                     .foregroundStyle(.secondary)
-                Text("----")
+                Text(pin.isEmpty ? "----" : pin)
                     .font(.system(.largeTitle, design: .monospaced).bold())
-                    .accessibilityLabel(ShellStrings.text("PIN not available yet"))
+                    .accessibilityLabel(pin.isEmpty ? ShellStrings.text("PIN not available yet") : pin)
                 HStack(spacing: 8) {
                     ProgressView()
                     Text(ShellStrings.text("Waiting for the Mac to accept the PIN"))
                 }
             }
             .frame(maxWidth: .infinity)
-            Button(ShellStrings.text("Cancel"), role: .cancel) { phase = .idle }
+            Button(ShellStrings.text("Cancel"), role: .cancel) { core.cancel() }
         case .connecting:
             HStack(spacing: 8) {
                 ProgressView()
                 Text(ShellStrings.text("Connecting to the Mac library"))
             }
-            Button(ShellStrings.text("Cancel"), role: .cancel) { phase = .idle }
+            Button(ShellStrings.text("Cancel"), role: .cancel) { core.cancel() }
+        case .reconnecting:
+            HStack(spacing: 8) {
+                ProgressView()
+                Text(ShellStrings.text("Reconnecting to the Mac library"))
+            }
+            Button(ShellStrings.text("Back"), role: .cancel) { core.cancel() }
         case .inLibrary:
             Label(ShellStrings.text("Streaming the Mac library"), systemImage: "tv.and.mediabox")
                 .foregroundStyle(.green)
-            Button(ShellStrings.text("Disconnect"), role: .destructive) { phase = .idle }
-        case .failed(let reason):
-            Label(reason, systemImage: "exclamationmark.triangle.fill")
+            Button(ShellStrings.text("Disconnect"), role: .destructive) { core.disconnect() }
+        case .failed(let failure), .disconnected(let failure):
+            Label(ShellStrings.setting(failure.message), systemImage: "exclamationmark.triangle.fill")
                 .foregroundStyle(.orange)
-            Button(ShellStrings.text("Try again")) { startPairing(host) }
+            Button(ShellStrings.text("Try again")) { core.startPairing() }
         case .coreUnavailable:
             Label(ShellStrings.text("The Moonlight core is not inside this launcher yet, so pairing cannot start here."), systemImage: "wrench.and.screwdriver")
                 .foregroundStyle(.orange)
             Text(ShellStrings.text("Use NXStream for now. It pairs with the same Mac and opens straight into the launcher library."))
                 .foregroundStyle(.secondary)
-            Button(ShellStrings.text("Back")) { phase = .idle }
+            Button(ShellStrings.text("Back")) { core.cancel() }
         }
-    }
-
-    private func startPairing(_ host: String) {
-        UserDefaults.standard.set(host, forKey: "streaming.lastHost")
-        if !savedHosts.contains(host) {
-            savedHosts.append(host)
-            UserDefaults.standard.set(savedHosts, forKey: "streaming.hosts")
-        }
-        // TODO(core): begin Moonlight pairing here and move through .pairing (real PIN),
-        // .connecting and .inLibrary, or .failed with the client's reason.
-        phase = .coreUnavailable
     }
 
     // MARK: - Hosts
 
-    private func isValidHost(_ raw: String) -> Bool {
-        let host = raw.trimmingCharacters(in: .whitespaces)
-        guard !host.isEmpty, !host.contains(" "), host.count <= 253 else { return false }
-        return host.allSatisfy { $0.isLetter || $0.isNumber || ".-_:".contains($0) }
-    }
-
     private func addHost() {
-        let host = newHost.trimmingCharacters(in: .whitespaces)
-        guard isValidHost(host) else { return }
-        if !savedHosts.contains(host) {
-            savedHosts.append(host)
-            UserDefaults.standard.set(savedHosts, forKey: "streaming.hosts")
-        }
+        core.addHost(address: newHost)
         newHost = ""
-        selected = host
-        phase = .idle
-    }
-
-    private func removeHosts(at offsets: IndexSet) {
-        let removed = offsets.map { savedHosts[$0] }
-        savedHosts.remove(atOffsets: offsets)
-        UserDefaults.standard.set(savedHosts, forKey: "streaming.hosts")
-        if let selected, removed.contains(selected) {
-            self.selected = nil
-            phase = .idle
-        }
-    }
-
-    private func startDiscovery() {
-        browser.stateUpdateHandler = { state in
-            DispatchQueue.main.async {
-                switch state {
-                case .ready, .setup: searching = true
-                case .failed, .cancelled: searching = false
-                default: break
-                }
-            }
-        }
-        browser.browseResultsChangedHandler = { results, _ in
-            let names = results.compactMap { result -> String? in
-                if case .service(let name, _, _, _) = result.endpoint { return name }
-                return nil
-            }
-            DispatchQueue.main.async { discovered = Array(Set(names)).sorted() }
-        }
-        browser.start(queue: .main)
     }
 }
