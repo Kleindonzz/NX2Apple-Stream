@@ -147,6 +147,12 @@ package struct StreamingCard: View {
                         ? loc.t("stream.appleTVHint") : store.appleTVs.joined(separator: "\n"),
                     detail2: appleTVStatusText) {
                 HStack(spacing: 8) {
+                    Picker("", selection: $store.clientTarget) {
+                        Text("iOS").tag(SunshineStore.ClientTarget.ios)
+                        Text("Apple TV").tag(SunshineStore.ClientTarget.tvos)
+                    }
+                    .labelsHidden()
+                    .frame(width: 120)
                     Button(loc.t("stream.refresh")) { store.refreshAppleTVs() }
                     Button(loc.t("stream.appleTVBuild")) { store.buildInstallAppleTV() }
                         .disabled(store.busy)

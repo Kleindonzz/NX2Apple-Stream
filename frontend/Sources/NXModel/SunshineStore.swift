@@ -41,6 +41,10 @@ import NXCore
     /// Apple TVs paired with this Mac (devicectl), and the build/install status line for the card.
     @Published package private(set) var appleTVs: [String] = []
     @Published package private(set) var appleTVStatus: String?
+    /// Which client app the Mac launcher builds: the iOS or the Apple TV launcher (both from
+    /// frontend-ios with the streaming page), one flow with a target picker.
+    @Published package var clientTarget: ClientTarget = .ios
+    package enum ClientTarget: String, CaseIterable, Sendable { case ios, tvos }
     /// The external install's web account, typed in the card and kept in the Keychain.
     @Published package var username = ""
     @Published package var password = ""
@@ -252,7 +256,8 @@ import NXCore
         Task.detached {
             let out = Self.runTool("/usr/bin/xcrun", ["devicectl", "list", "devices"])
             let tvs = out.split(separator: "\n").map(String.init)
-                .filter { $0.localizedCaseInsensitiveContains("Apple TV") }
+                .filter { $0.localizedCaseInsensitiveContains("Apple TV")
+                    || $0.localizedCaseInsensitiveContains("iPhone") }
             await MainActor.run { self.appleTVs = tvs }
         }
     }
@@ -264,8 +269,9 @@ import NXCore
         guard !busy else { return }
         busy = true
         appleTVStatus = nil
+        let target = clientTarget
         Task.detached {
-            let status = Self.performAppleTVBuildInstall()
+            let status = Self.performAppleTVBuildInstall(target: target)
             await MainActor.run {
                 self.appleTVStatus = status
                 self.busy = false
@@ -273,9 +279,10 @@ import NXCore
         }
     }
 
-    private static func performAppleTVBuildInstall() -> String {
+    private static func performAppleTVBuildInstall(target: ClientTarget) -> String {
         let devices = runTool("/usr/bin/xcrun", ["devicectl", "list", "devices"])
-        guard devices.localizedCaseInsensitiveContains("Apple TV") else {
+        let wanted = target == .tvos ? "Apple TV" : "iPhone"
+        guard devices.localizedCaseInsensitiveContains(wanted) else {
             return "no-device"
         }
         // The tvOS app source ships in the launcher bundle next to the iOS shell package.
@@ -285,7 +292,8 @@ import NXCore
             return "no-source"
         }
         let build = runTool("/usr/bin/xcrun", ["swift", "build", "--package-path", source,
-                                               "--triple", "arm64-apple-tvos26.0", "--target", "ShellUI"])
+                                               "--triple", target == .tvos ? "arm64-apple-tvos26.0" : "arm64-apple-ios26.0",
+                                               "--target", "ShellUI"])
         if build.localizedCaseInsensitiveContains("error:") {
             return "build-failed: " + String(build.suffix(300))
         }
