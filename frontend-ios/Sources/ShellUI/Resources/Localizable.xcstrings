@@ -5697,6 +5697,70 @@
         }
       }
     },
+    "Back to hosts": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zurück zu den Hosts"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to hosts"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to hosts"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retour aux hôtes"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to hosts"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to hosts"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to hosts"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to hosts"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to hosts"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "返回主机列表"
+          }
+        }
+      }
+    },
     "Backs up your current save first, then adds imported files without removing existing slots.": {
       "localizations": {
         "de": {
@@ -21121,6 +21185,70 @@
         }
       }
     },
+    "Leave the Mac library?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac-Bibliothek verlassen?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave the Mac library?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave the Mac library?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitter la bibliothèque du Mac ?"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave the Mac library?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave the Mac library?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave the Mac library?"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave the Mac library?"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave the Mac library?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "离开 Mac 游戏库？"
+          }
+        }
+      }
+    },
     "Left": {
       "localizations": {
         "de": {
@@ -23613,6 +23741,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "与其他音频混音"
+          }
+        }
+      }
+    },
+    "Moonlight license": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moonlight-Lizenz"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moonlight license"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moonlight license"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Licence Moonlight"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moonlight license"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moonlight license"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moonlight license"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moonlight license"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moonlight license"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moonlight 许可证"
           }
         }
       }
@@ -28033,6 +28225,70 @@
         }
       }
     },
+    "Pairing is not available in this build yet.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopplung ist in diesem Build noch nicht verfügbar."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pairing is not available in this build yet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pairing is not available in this build yet."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le jumelage n'est pas encore disponible dans cette version."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pairing is not available in this build yet."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pairing is not available in this build yet."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pairing is not available in this build yet."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pairing is not available in this build yet."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pairing is not available in this build yet."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个构建还不支持配对。"
+          }
+        }
+      }
+    },
     "Pairing shows a PIN here. Type it on the Mac under Settings, Streaming, and the stream opens straight into the launcher library.": {
       "localizations": {
         "de": {
@@ -30973,6 +31229,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "最近游玩"
+          }
+        }
+      }
+    },
+    "Reconnect": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erneut verbinden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconnect"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconnect"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconnecter"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconnect"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconnect"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconnect"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconnect"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconnect"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新连接"
           }
         }
       }
@@ -39809,6 +40129,70 @@
         }
       }
     },
+    "The Mac has no streaming credentials yet. Open streaming settings on the Mac first.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Mac hat noch keine Streaming-Zugangsdaten. Öffne zuerst die Streaming-Einstellungen auf dem Mac."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Mac has no streaming credentials yet. Open streaming settings on the Mac first."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Mac has no streaming credentials yet. Open streaming settings on the Mac first."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le Mac n'a pas encore d'identifiants de streaming. Ouvrez d'abord les réglages de streaming sur le Mac."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Mac has no streaming credentials yet. Open streaming settings on the Mac first."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Mac has no streaming credentials yet. Open streaming settings on the Mac first."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Mac has no streaming credentials yet. Open streaming settings on the Mac first."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Mac has no streaming credentials yet. Open streaming settings on the Mac first."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Mac has no streaming credentials yet. Open streaming settings on the Mac first."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac 还没有串流凭据。请先在 Mac 上打开串流设置。"
+          }
+        }
+      }
+    },
     "The Mac launcher app was not found on the host, so the library cannot open.": {
       "localizations": {
         "de": {
@@ -39873,6 +40257,70 @@
         }
       }
     },
+    "The Mac refused the pairing credentials. Check streaming settings on the Mac and try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Mac hat die Kopplungsdaten abgelehnt. Prüfe die Streaming-Einstellungen auf dem Mac und versuche es erneut."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Mac refused the pairing credentials. Check streaming settings on the Mac and try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Mac refused the pairing credentials. Check streaming settings on the Mac and try again."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le Mac a refusé les identifiants de jumelage. Vérifiez les réglages de streaming sur le Mac et réessayez."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Mac refused the pairing credentials. Check streaming settings on the Mac and try again."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Mac refused the pairing credentials. Check streaming settings on the Mac and try again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Mac refused the pairing credentials. Check streaming settings on the Mac and try again."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Mac refused the pairing credentials. Check streaming settings on the Mac and try again."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Mac refused the pairing credentials. Check streaming settings on the Mac and try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac 拒绝了配对凭据。请检查 Mac 上的串流设置后重试。"
+          }
+        }
+      }
+    },
     "The Moonlight core is not inside this launcher yet, so pairing cannot start here.": {
       "localizations": {
         "de": {
@@ -39933,6 +40381,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "Moonlight 核心尚未接入此启动台，无法在此开始配对。"
+          }
+        }
+      }
+    },
+    "The NX2Apple app was not found on the Mac. Pick an app from the host list.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die NX2Apple-App wurde auf dem Mac nicht gefunden. Wähle eine App aus der Host-Liste."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The NX2Apple app was not found on the Mac. Pick an app from the host list."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The NX2Apple app was not found on the Mac. Pick an app from the host list."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'application NX2Apple est introuvable sur le Mac. Choisissez une application dans la liste de l'hôte."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The NX2Apple app was not found on the Mac. Pick an app from the host list."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The NX2Apple app was not found on the Mac. Pick an app from the host list."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The NX2Apple app was not found on the Mac. Pick an app from the host list."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The NX2Apple app was not found on the Mac. Pick an app from the host list."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The NX2Apple app was not found on the Mac. Pick an app from the host list."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac 上没有找到 NX2Apple 应用，请从主机应用列表中选择。"
           }
         }
       }
@@ -40509,6 +41021,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "串流已断开。"
+          }
+        }
+      }
+    },
+    "The stream will stop. Your saved hosts stay on this device.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Stream stoppt. Deine gespeicherten Hosts bleiben auf diesem Gerät."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The stream will stop. Your saved hosts stay on this device."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The stream will stop. Your saved hosts stay on this device."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le flux va s'arrêter. Vos hôtes enregistrés restent sur cet appareil."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The stream will stop. Your saved hosts stay on this device."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The stream will stop. Your saved hosts stay on this device."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The stream will stop. Your saved hosts stay on this device."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The stream will stop. Your saved hosts stay on this device."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The stream will stop. Your saved hosts stay on this device."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "串流将停止，已保存的主机保留在本机。"
           }
         }
       }
@@ -44285,6 +44861,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在处理存档…"
+          }
+        }
+      }
+    },
+    "You left the Mac library. Your saved hosts are still here.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du hast die Mac-Bibliothek verlassen. Deine gespeicherten Hosts sind noch da."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You left the Mac library. Your saved hosts are still here."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You left the Mac library. Your saved hosts are still here."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vous avez quitté la bibliothèque du Mac. Vos hôtes enregistrés sont toujours là."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You left the Mac library. Your saved hosts are still here."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You left the Mac library. Your saved hosts are still here."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You left the Mac library. Your saved hosts are still here."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You left the Mac library. Your saved hosts are still here."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You left the Mac library. Your saved hosts are still here."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你已离开 Mac 游戏库，已保存的主机还在。"
           }
         }
       }
