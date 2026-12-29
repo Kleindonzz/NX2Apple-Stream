@@ -124,7 +124,7 @@ jobs:
   icon:
     needs: icon-cache
     if: ${{ startsWith(github.ref, 'refs/tags/') || needs.icon-cache.outputs.hit != 'true' }}
-    runs-on: xcode-27
+    runs-on: [self-hosted, macOS, ARM64]
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
@@ -181,7 +181,7 @@ jobs:
     if: ${{ !cancelled() && (needs.stack.result != 'success' || (needs.stack.outputs.is_tip == 'true' && needs.stack.outputs.build == 'true')) && needs.icon-cache.result == 'success' && (needs.icon.result == 'success' || needs.icon.result == 'skipped') }}
     # The same runner and compiler as tests.yml: the app that is shipped is compiled by the Xcode that the tests ran with. On macos-latest (Xcode 26.6)
     # a closure that Xcode 27.2 accepts failed only here, in #467, after the tests had passed.
-    runs-on: xcode-27
+    runs-on: [self-hosted, macOS, ARM64]
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
@@ -338,6 +338,8 @@ jobs:
             ${{ runner.temp }}/bundle-tools-cache/python
           key: bundle-tools-${{ runner.os }}-${{ runner.arch }}-${{ env.DEVELOPER_DIR }}-${{ hashFiles('frontend/tools/bundle_tools.sh', 'frontend/bundled-python/requirements.txt') }}
 
+      - name: Fetch Moonlight deps
+        run: python3 frontend-ios/tools/fetch_moonlight_deps.py
       - name: Assemble the bundle
         working-directory: frontend
         shell: bash
