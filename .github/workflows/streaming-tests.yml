@@ -1,0 +1,14 @@
+name: Streaming Tests
+on:
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sync engine (tests read engine/)
+        run: python3 tools/engine.py sync
+      - name: Full frontend test suite
+        working-directory: frontend
+        run: swift test --skip 'LauncherControlWidthTests|LauncherPerformanceTests'
