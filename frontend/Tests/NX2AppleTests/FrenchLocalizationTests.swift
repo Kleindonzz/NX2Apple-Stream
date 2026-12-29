@@ -38,6 +38,7 @@ final class FrenchLocalizationTests: IsolatedDefaultsTestCase {
         "engine.platform.macOnly", "engine.platform.macIOS", "engine.scope.kws", "engine.scope.noLagKart",
         "savesloc.kind.checkpoint", "savesloc.kind.checkpointTid", "savesloc.kind.jksv", "savesloc.kind.jksvTid",
         "amiibo.menuButton",
+        "stream.status",   // Sunshine, the streaming host app's name
         // Numeric percentages and shader cap counts read the same in French.
         "launch.opt.DM_STICK_DEADZONE_L.5", "launch.opt.DM_STICK_DEADZONE_L.10", "launch.opt.DM_STICK_DEADZONE_L.15",
         "launch.opt.DM_STICK_DEADZONE_L.20", "launch.opt.DM_STICK_DEADZONE_L.25", "launch.opt.DM_STICK_DEADZONE_L.30",

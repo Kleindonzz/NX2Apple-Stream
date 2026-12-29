@@ -82,7 +82,7 @@ enum GalleryCoverage {
         "SettingsPage": [.settings, .settingsTools], "LauncherStickyPageScroll": [.settings], "CardPageHeading": [.settings],
         "CardGroup": [.settings], "CardRow": [.settings], "CardDivider": [.settings], "LauncherSegmented": [.settings],
         "LauncherSecondaryButton": [.settings], "AppCard": [.settings, .desktop(D.appAvailable)], "SettingsUpdateAction": [.desktop(D.appAvailable)],
-        "PersonalDefaultsCard": [.settings], "MissingToolRow": [.desktop(D.missingTool)], "LibraryFoldersCard": [.settingsLibrary, .desktop(D.libraryFolders)],
+        "PersonalDefaultsCard": [.settings], "StreamingCard": [.settings], "MissingToolRow": [.desktop(D.missingTool)], "LibraryFoldersCard": [.settingsLibrary, .desktop(D.libraryFolders)],
         "GlobalSavesCard": [.settingsLibrary], "CloudSavesCard": [.settingsLibrary, .gameOptions], "PlayersCard": [.desktop(D.players)],
         "ControlsCard": [.settingsControls], "StickDeadzoneCard": [.settingsControls], "StickVisualizer": [.settingsControls],
         "KeysCard": [.settingsTools], "ToolsCard": [.settingsTools], "ShellCacheRow": [.settingsTools], "CacheFolderRow": [.settingsTools], "BuildCacheRows": [.settingsTools], "SeedCompressionSettingsRow": [.settingsTools, .desktop(D.seedCompressionStorage)], "DiagnosticsButton": [.settingsTools],
