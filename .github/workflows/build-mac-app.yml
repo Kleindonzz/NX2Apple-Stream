@@ -211,7 +211,7 @@ jobs:
         with:
           python-version: '3.14'
       - name: Install the signing tool's package
-        run: python3 -m pip install -r tools/requirements-release.txt
+        run: python3 -m pip install --user --break-system-packages -r tools/requirements-release.txt
 
       - name: Signing key (a warning without one, a failure with a key that does not match)
         if: startsWith(github.ref, 'refs/tags/')
