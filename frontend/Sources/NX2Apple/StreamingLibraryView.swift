@@ -15,7 +15,7 @@ struct StreamingLibraryView: View {
     let onExit: () -> Void
     @EnvironmentObject var loc: Localizer
     @State private var focus = 0
-    @FocusState private var keyFocus: Bool
+    @State private var keyMonitor: Any?
 
     private var columns: Int { mode == .ios ? 6 : 5 }
     private var titleSize: CGFloat { mode == .ios ? 20 : 34 }
@@ -65,15 +65,11 @@ struct StreamingLibraryView: View {
             .background(Color.black.opacity(0.92))
             .foregroundStyle(.white)
         }
-        .focusable()
-        .focused($keyFocus)
-        .onAppear { keyFocus = true; watchGamepad() }
-        .onKeyPress(.leftArrow) { move(-1); return .handled }
-        .onKeyPress(.rightArrow) { move(1); return .handled }
-        .onKeyPress(.upArrow) { move(-columns); return .handled }
-        .onKeyPress(.downArrow) { move(columns); return .handled }
-        .onKeyPress(.return) { playFocused(); return .handled }
-        .onKeyPress(.escape) { onExit(); return .handled }
+        .onAppear { watchGamepad(); watchKeys() }
+        .onDisappear {
+            if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+            keyMonitor = nil
+        }
     }
 
     private func cell(_ game: LibraryGame, focused: Bool, width: CGFloat) -> some View {
@@ -119,6 +115,23 @@ struct StreamingLibraryView: View {
         guard game.isReady else { return }
         onExit()
         onPlay(game)
+    }
+
+    /// Arrow keys, Return and Escape (an NSEvent monitor: onKeyPress needs macOS 14, the app
+    /// still runs on 13). Key codes: left 123, right 124, down 125, up 126, Return 36, Escape 53.
+    private func watchKeys() {
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            switch event.keyCode {
+            case 123: move(-1)
+            case 124: move(1)
+            case 126: move(-columns)
+            case 125: move(columns)
+            case 36: playFocused()
+            case 53: onExit()
+            default: return event
+            }
+            return nil
+        }
     }
 
     /// A gamepad connected to this Mac (or forwarded by the client) drives the same focus.
