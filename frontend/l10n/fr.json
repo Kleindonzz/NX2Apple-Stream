@@ -3678,7 +3678,6 @@
   "stream.stopRow": "Arrêter l’hôte de diffusion",
   "stream.title": "Diffusion",
   "stream.username": "Nom d'utilisateur web Sunshine",
-  "stream.waitingInterface": "Affiché une fois l'interface hôte branchée",
   "supported.count": "%lld jeux",
   "supported.hideNotes": "Masquer les notes",
   "supported.lastUpdated": "Dernière mise à jour en %@",

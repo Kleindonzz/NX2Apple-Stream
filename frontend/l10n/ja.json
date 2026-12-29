@@ -3677,7 +3677,6 @@
   "stream.stopRow": "Stop streaming host",
   "stream.title": "Streaming",
   "stream.username": "Sunshine web username",
-  "stream.waitingInterface": "Shown once the host interface lands",
   "supported.count": "%lld 本",
   "supported.hideNotes": "メモを隠す",
   "supported.lastUpdated": "最終更新: %@",

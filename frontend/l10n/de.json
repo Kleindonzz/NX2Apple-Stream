@@ -3679,7 +3679,6 @@
   "stream.stopRow": "Streaming-Host stoppen",
   "stream.title": "Streaming auf Handy und Fernseher",
   "stream.username": "Sunshine-Benutzername",
-  "stream.waitingInterface": "Wird angezeigt, sobald die Host-Schnittstelle angeschlossen ist",
   "supported.count": "%lld Spiele",
   "supported.hideNotes": "Hinweise ausblenden",
   "supported.lastUpdated": "Zuletzt aktualisiert in %@",

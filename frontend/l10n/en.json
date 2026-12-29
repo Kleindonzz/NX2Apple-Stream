@@ -3677,7 +3677,6 @@
   "stream.stopRow": "Stop streaming host",
   "stream.title": "Streaming",
   "stream.username": "Sunshine web username",
-  "stream.waitingInterface": "Shown once the host interface lands",
   "supported.count": "%lld games",
   "supported.hideNotes": "Hide notes",
   "supported.lastUpdated": "Last updated in %@",

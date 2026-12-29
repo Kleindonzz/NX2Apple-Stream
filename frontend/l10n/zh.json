@@ -3678,7 +3678,6 @@
   "stream.stopRow": "停止串流主机",
   "stream.title": "串流",
   "stream.username": "Sunshine 网页用户名",
-  "stream.waitingInterface": "等待主机接口接通后显示",
   "supported.count": "%lld 款游戏",
   "supported.hideNotes": "隐藏说明",
   "supported.lastUpdated": "最近更新于 %@",
