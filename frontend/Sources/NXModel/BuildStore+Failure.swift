@@ -279,7 +279,7 @@ extension BuildStore {
             showFailureFolder()
         case .cloudFolder, .volumeFormat:
             chooseBuildFolder()
-        case .teamTaken, .noSigningAccount, .freeAccountLimit, .appIDLimit:
+        case .teamTaken, .noSigningAccount, .freeAccountLimit, .appIDLimit, .signingError, .certificateError:
             openXcode()
         case .deviceTransfer, .devicePairing, .developerMode:
             retryShellInstall()

@@ -32,6 +32,32 @@ package enum BuildFailureClassifier {
         ("volume.swap", .volumeFormat, "\\[Errno 45\\] Operation not supported: '[^']*\\.app'"),
     ]
 
+    /// The three ways an xcodebuild signing run can actually stop. The step is named "sign", but xcodebuild
+    /// compiles first, so a compile error used to surface as "Signing failed".
+    package enum XcodeBuildCategory: Equatable { case compile, signing, certificate }
+
+    private static let certificatePattern =
+        #"(?i)(?:signing certificate[^\n]*(?:expired|revoked|not trusted|invalid)|certificate[^\n]*(?:has expired|is expired|revoked|not trusted|untrusted)|no (?:valid )?signing certificate|unable to build chain to self-signed root|errSec[A-Za-z]+|CSSMERR|provisioning profile[^\n]*doesn'?t include (?:a |the )?signing certificate)"#
+    private static let compilePattern =
+        #"(?:^[^\n]+:\d+:\d+: (?:fatal )?error:|\b(?:SwiftCompile|CompileC|CompileSwiftSources|Ld) [^\n]*failed\b|ld: (?:error:|warning: ignoring duplicate libraries)|Undefined symbols for architecture|linker command failed)"#
+    private static let signingPattern =
+        #"(?i)(?:Command CodeSign failed|codesign[^\n]*(?:failed|error)|signing for [^\n]+ requires a development team|requires a provisioning profile|provisioning profile[^\n]*(?:expired|doesn'?t match|not found)|entitlements[^\n]*(?:error|invalid|not allowed))"#
+
+    /// Category plus the key error line (first compile error, else the matching signing/certificate line),
+    /// trimmed for display. Compile wins over the rest: xcodebuild never reaches signing after a compile error.
+    /// Certificate wins over generic signing. nil when nothing matches, so callers keep their old fallback.
+    package static func xcodeBuildFailure(in log: String) -> (category: XcodeBuildCategory, summary: String)? {
+        let lines = log.split(whereSeparator: \.isNewline).map { String($0).trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        func first(_ pattern: String) -> String? {
+            lines.first { $0.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil }
+        }
+        func trimmed(_ line: String) -> String { line.count > 200 ? String(line.prefix(197)) + "…" : line }
+        if let line = first(compilePattern) { return (.compile, trimmed(line)) }
+        if let line = first(certificatePattern) { return (.certificate, trimmed(line)) }
+        if let line = first(signingPattern) { return (.signing, trimmed(line)) }
+        return nil
+    }
+
     /// Apple error 9120 and the surrounding 10-App-IDs-per-7-days wording on a free Apple ID.
     package static let appIDLimitPattern =
         #"(?i)(?:maximum App ID limit|(?:create|register) (?:up to|more than) 10 App IDs|10 App IDs[^\n]{0,30}7[- ]day|Reached the maximum number of[^\n]{0,40}App IDs|MaximumAppIDLimitReached|(?:DVTPortal\w*|IDEProvisioning\w*|DVTProvisioning\w*|resultCode)\b[^\n]{0,80}(?<!\d)9120(?!\d)|(?:App ID|bundle identifier|provisioning|development team|Communication with Apple|Apple Developer|register bundle)[^\n]{0,160}(?:\(\s*9120\s*\)|(?:\bcode\b|\berror\b|resultCode)\s*[=:]?\s*9120(?!\d))|(?:\(\s*9120\s*\)|(?:\bcode\b|\berror\b|resultCode)\s*[=:]?\s*9120(?!\d))[^\n]{0,160}(?:App ID|bundle identifier|provisioning|development team|Communication with Apple|Apple))"#
@@ -168,6 +194,14 @@ package enum BuildFailureClassifier {
         if freeAccountLimitReached(error) { return BuildFailure(kind: .freeAccountLimit, gameName: nil) }
         switch step {
         case .sign:
+            if let xcode = xcodeBuildFailure(in: error) {
+                let kind: BuildFailureKind = switch xcode.category {
+                case .compile: .compileError
+                case .signing: .signingError
+                case .certificate: .certificateError
+                }
+                return BuildFailure(kind: kind, gameName: nil, lines: [xcode.summary])
+            }
             if noSigningAccount(in: error) { return BuildFailure(kind: .noSigningAccount, gameName: nil) }
             if signingTeamTaken(error) { return BuildFailure(kind: .teamTaken, gameName: nil) }
             return teamListed ? nil : BuildFailure(kind: .noSigningAccount, gameName: nil)

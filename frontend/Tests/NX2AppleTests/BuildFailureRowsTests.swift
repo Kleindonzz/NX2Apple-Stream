@@ -123,6 +123,20 @@ import NXModel
             XCTAssertEqual(BuildFailureClassifier.classifyInstall(step, error: "ERROR: The device is not connected. (com.apple.dt.CoreDeviceError error 4)", teamListed: true)?.kind, .deviceTransfer)
         }
         XCTAssertEqual(BuildFailureClassifier.classifyInstall(.copy, error: "No space left on device", teamListed: true)?.kind, .diskFull)
+        // A compile error in the sign step is not a signing failure, and the card carries the key error line
+        let compile = "/src/Foo.swift:12:5: error: cannot find 'bar' in scope\n** BUILD FAILED **"
+        let cf = BuildFailureClassifier.classifyInstall(.sign, error: compile, teamListed: false)
+        XCTAssertEqual(cf?.kind, .compileError)
+        XCTAssertEqual(cf?.lines, ["/src/Foo.swift:12:5: error: cannot find 'bar' in scope"])
+        XCTAssertEqual(BuildFailureClassifier.xcodeBuildFailure(in: compile)?.category, .compile)
+        let cert = "error: Signing certificate \"Apple Development: X\" has expired"
+        XCTAssertEqual(BuildFailureClassifier.classifyInstall(.sign, error: cert, teamListed: true)?.kind, .certificateError)
+        let sign = "error: Command CodeSign failed with a nonzero exit code"
+        XCTAssertEqual(BuildFailureClassifier.classifyInstall(.sign, error: sign, teamListed: true)?.kind, .signingError)
+        // Compile wins when a log somehow carries both, certificate wins over generic signing
+        XCTAssertEqual(BuildFailureClassifier.xcodeBuildFailure(in: cert + "\n" + compile)?.category, .compile)
+        XCTAssertEqual(BuildFailureClassifier.xcodeBuildFailure(in: sign + "\n" + cert)?.category, .certificate)
+        XCTAssertNil(BuildFailureClassifier.xcodeBuildFailure(in: "error: something"))
     }
 
     // ---- the text names the action

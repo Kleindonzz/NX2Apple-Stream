@@ -4,6 +4,8 @@ NX2Apple-Stream 新增串流功能的每次修复、变更都记录在这里，�
 
 ## 2026-12-29
 
+- 修复构建失败误报「签名失败」：xcodebuild 在签名步先编译，ShellInstall+Failure.swift 兜底此前一律报 dev.signFailed，编译错误也被说成签名失败。BuildFailureClassifier 新增 xcodeBuildFailure 分类（编译/签名/证书三类，编译优先于签名、证书优先于通用签名），抽取关键错误行作摘要；新增 BuildFailureKind.compileError/signingError/certificateError，失败卡片显示真实类别与错误行，签名/证书类给打开 Xcode 按钮。文案 dev.compileFailed/dev.certificateFailed 与 fail.*Error.what/next 中英德法齐全，其余 6 种语言先填英文（集成时修正 patch 把键误放进 _language 对象、并补齐 10 语言顶层键）。补 BuildFailureRowsTests 回归。Linux 无 Apple 工具链未编译未真机验证，待云端 swift test 与真机构建失败各一例确认。GPL-3.0 影响不变。
+
 - 修复 tests #69 Host/iOS 新失败（jielun）：StreamingFailure 修复已生效，MoonlightCoreTests 的 macOS 测试包链接失败，MoonlightCommonC.o 引用的 OpenSSL/Expat 符号未链入。根因是 vendored libcrypto/libssl/libexpat xcframework 只有 iOS/tvOS 切片、条件依赖也只挂 iOS/tvOS，但 MoonlightCore 对 MoonlightCommonC 是无条件依赖，SwiftPM 把 C 对象链进 macOS 测试包后符号无处解析（Swift 侧 import 与唯一 C 调用本就有 #if os(iOS) || os(tvOS) 守卫，macOS 设计上不调用 C 核心）。修复：MoonlightCore 对 MoonlightCommonC 的依赖改条件 .when(platforms: [.iOS, .tvOS])，与 Swift 守卫和二进制切片对齐；iOS/tvOS 链接不变，macOS 包与测试包不再拉入 C 对象。未链系统 LibreSSL/expat（版本与 ABI 不匹配 vendored OpenSSL 4.1.1）。Linux 无 Apple 工具链未编译、未真机验证，待集成后云端 swift test 确认 MoonlightCoreTests 在 macOS 链接并通过。GPL-3.0 影响不变。
 
 - 修复 tests #68 Host/iOS 编译失败（jielun）：MoonlightHTTP.swift:111 与 :260 的 Result<StreamingServerInfo, StreamingFailure> 要求 Failure 遵循 Error，StreamingFailure 此前只遵循 Equatable、Sendable。给 StreamingFailure 加 Error 遵循（StreamingPhase.swift 一行），全仓 Result<_, StreamingFailure> 仅此两处，构造点与 phase/transport 关联值用法不变。Linux 未 Apple 编译、未真机验证，待集成后云端重跑确认。
