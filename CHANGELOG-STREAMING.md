@@ -4,6 +4,8 @@ NX2Apple-Stream 新增串流功能的每次修复、变更都记录在这里，�
 
 ## 2026-12-29
 
+- DEV 构建规格改定（用户指令）：不改包名、只改文件名。包内 CFBundleIdentifier 恢复原版 org.nxnative.NSPortBuilder，CFBundleName/CFBundleDisplayName 恢复 NX2Apple，仅 App 文件夹名 NX2Apple DEV.app 与产物 NX2Apple-DEV-macOS-arm64.zip 带 DEV。同 Bundle ID 与原版共用偏好域、不能与原版同时运行，自更新安装目标为同目录 NX2Apple.app，故 DEV 版不要装进 /Applications、不要在 DEV 里点更新或卸载。未编译未真机验证，待本地与线上各跑一份确认。
+
 - 修复构建失败误报「签名失败」（同步 main b18123e）：xcodebuild 在签名步先编译，ShellInstall+Failure.swift 兜底此前一律报 dev.signFailed，编译错误也被说成签名失败。BuildFailureClassifier 新增 xcodeBuildFailure 分类（编译/签名/证书三类，编译优先于签名、证书优先于通用签名），抽取关键错误行作摘要；新增 BuildFailureKind.compileError/signingError/certificateError，失败卡片显示真实类别与错误行，签名/证书类给打开 Xcode 按钮。文案 dev.compileFailed/dev.certificateFailed 与 fail.*Error.what/next 中英德法齐全（其余语言回退英文）。补 BuildFailureRowsTests 回归。Linux 无 Apple 工具链未编译未真机验证，待云端 swift test 与真机构建失败各一例确认。GPL-3.0 影响不变。
 
 - DEV 分支同步 main（防复发核销）：dev/nx2apple-dev-app 此前停在 1b6bbf3 基线，漏同步 main 的 tests #62 UI/i18n、tests #69 条件依赖、CI python3 与 READERS 登记等修复；StreamingFailure 加 Error 与 check_bundle 含空格路径两项在两分支各修一次、内容已一致。本次合并 main f1785c3 进 DEV 分支，仅 CHANGELOG 冲突、保留两边条目，DEV 名称/Bundle ID/产物规格不变。未编译未真机验证，待 DEV 分支重跑构建确认。
