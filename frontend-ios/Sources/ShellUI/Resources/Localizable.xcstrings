@@ -27969,6 +27969,70 @@
         }
       }
     },
+    "Paired": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gekoppelt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paired"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paired"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jumelé"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paired"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paired"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paired"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paired"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paired"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已配对"
+          }
+        }
+      }
+    },
     "Pairing shows a PIN here. Type it on the Mac under Settings, Streaming, and the stream opens straight into the launcher library.": {
       "localizations": {
         "de": {
@@ -28029,6 +28093,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "配对时这里会显示 PIN，在 Mac 启动台设置 → 串流里输入，连接后直达启动台游戏库。"
+          }
+        }
+      }
+    },
+    "Pairing timed out before the Mac accepted the PIN.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Koppeln ist abgelaufen, bevor der Mac die PIN angenommen hat."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pairing timed out before the Mac accepted the PIN."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pairing timed out before the Mac accepted the PIN."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le jumelage a expiré avant que le Mac accepte le PIN."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pairing timed out before the Mac accepted the PIN."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pairing timed out before the Mac accepted the PIN."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pairing timed out before the Mac accepted the PIN."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pairing timed out before the Mac accepted the PIN."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pairing timed out before the Mac accepted the PIN."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配对超时，Mac 还没有接受 PIN。"
           }
         }
       }
@@ -30845,6 +30973,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "最近游玩"
+          }
+        }
+      }
+    },
+    "Reconnecting to the Mac library": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erneute Verbindung zur Mac-Bibliothek"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconnecting to the Mac library"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconectando con la biblioteca del Mac"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconnexion à la bibliothèque du Mac"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Riconnessione alla libreria del Mac"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac のライブラリに再接続中"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac 라이브러리에 다시 연결 중"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconectando à biblioteca do Mac"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Återansluter till Mac-biblioteket"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在重新连接 Mac 游戏库"
           }
         }
       }
@@ -39489,6 +39681,198 @@
         }
       }
     },
+    "The Mac did not accept the PIN. Try again and type the new PIN on the Mac.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Mac hat die PIN nicht angenommen. Versuche es erneut und gib die neue PIN auf dem Mac ein."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Mac did not accept the PIN. Try again and type the new PIN on the Mac."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Mac did not accept the PIN. Try again and type the new PIN on the Mac."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le Mac n'a pas accepté le PIN. Réessayez et saisissez le nouveau PIN sur le Mac."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Mac did not accept the PIN. Try again and type the new PIN on the Mac."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Mac did not accept the PIN. Try again and type the new PIN on the Mac."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Mac did not accept the PIN. Try again and type the new PIN on the Mac."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Mac did not accept the PIN. Try again and type the new PIN on the Mac."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Mac did not accept the PIN. Try again and type the new PIN on the Mac."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac 没有接受这个 PIN。请重试，并把新的 PIN 输入 Mac。"
+          }
+        }
+      }
+    },
+    "The Mac did not answer. Check that streaming is on and both devices share the same network.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Mac hat nicht geantwortet. Prüfe, ob Streaming an ist und beide Geräte im selben Netzwerk sind."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Mac did not answer. Check that streaming is on and both devices share the same network."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Mac did not answer. Check that streaming is on and both devices share the same network."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le Mac n'a pas répondu. Vérifiez que le streaming est activé et que les deux appareils partagent le même réseau."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Mac did not answer. Check that streaming is on and both devices share the same network."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Mac did not answer. Check that streaming is on and both devices share the same network."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Mac did not answer. Check that streaming is on and both devices share the same network."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Mac did not answer. Check that streaming is on and both devices share the same network."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Mac did not answer. Check that streaming is on and both devices share the same network."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac 没有响应。确认 Mac 上串流已启动，且两台设备在同一局域网。"
+          }
+        }
+      }
+    },
+    "The Mac launcher app was not found on the host, so the library cannot open.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Mac-Launcher-App wurde auf dem Host nicht gefunden, daher kann die Bibliothek nicht öffnen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Mac launcher app was not found on the host, so the library cannot open."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Mac launcher app was not found on the host, so the library cannot open."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'application du lanceur Mac est introuvable sur l'hôte, la bibliothèque ne peut pas s'ouvrir."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Mac launcher app was not found on the host, so the library cannot open."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Mac launcher app was not found on the host, so the library cannot open."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Mac launcher app was not found on the host, so the library cannot open."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Mac launcher app was not found on the host, so the library cannot open."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Mac launcher app was not found on the host, so the library cannot open."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主机上没有找到 Mac 启动台应用，无法打开游戏库。"
+          }
+        }
+      }
+    },
     "The Moonlight core is not inside this launcher yet, so pairing cannot start here.": {
       "localizations": {
         "de": {
@@ -40061,6 +40445,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "屏幕控件的大小。尺寸放不下时，控件会向中等尺寸靠拢。"
+          }
+        }
+      }
+    },
+    "The stream disconnected.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Stream wurde getrennt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The stream disconnected."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The stream disconnected."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le flux s'est déconnecté."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The stream disconnected."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The stream disconnected."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The stream disconnected."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The stream disconnected."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The stream disconnected."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "串流已断开。"
           }
         }
       }
@@ -43261,6 +43709,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "垂直位置"
+          }
+        }
+      }
+    },
+    "Video decoding is not available in this build yet.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Videodekodierung ist in diesem Build noch nicht verfügbar."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video decoding is not available in this build yet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video decoding is not available in this build yet."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le décodage vidéo n'est pas encore disponible dans cette version."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video decoding is not available in this build yet."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video decoding is not available in this build yet."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video decoding is not available in this build yet."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video decoding is not available in this build yet."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video decoding is not available in this build yet."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个构建还不支持视频解码。"
           }
         }
       }
