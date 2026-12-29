@@ -44,13 +44,16 @@ import NXCore
 
     private let host: SunshineHosting
     private let credentials: SunshineCredentialStoring
+    private let launcherPath: String
     private let openURL: (URL) -> Void
 
     package init(host: SunshineHosting = SystemSunshineHost(),
                  credentials: SunshineCredentialStoring = KeychainSunshineCredentials(),
+                 launcherPath: String = Bundle.main.bundlePath,
                  openURL: @escaping (URL) -> Void) {
         self.host = host
         self.credentials = credentials
+        self.launcherPath = launcherPath
         self.openURL = openURL
         if let saved = credentials.load(), !saved.managed {
             username = saved.username
@@ -74,12 +77,17 @@ import NXCore
         busy = true
         startFailed = false
         let host = host
+        let credentials = credentials
+        let launcherPath = launcherPath
         Task {
             let refused = await Task.detached { () -> Bool in
                 do { try host.start(path: path); return false } catch { return true }
             }.value
             startFailed = refused
             await settle(untilRunning: !refused)
+            if !refused, let saved = credentials.load() {
+                await Self.ensureLauncherApp(credentials: saved, launcherPath: launcherPath)
+            }
             busy = false
         }
     }
@@ -107,9 +115,13 @@ import NXCore
         let host = host
         let credentials = credentials
         let typed = (username.trimmingCharacters(in: .whitespaces), password)
+        let launcherPath = launcherPath
         Task {
             pairOutcome = await Self.performPair(pin: pin, path: path, host: host,
                                                  credentials: credentials, typed: typed)
+            if pairOutcome == .paired, let saved = credentials.load() {
+                await Self.ensureLauncherApp(credentials: saved, launcherPath: launcherPath)
+            }
             await refresh().value
             busy = false
         }
@@ -178,6 +190,52 @@ import NXCore
         } catch {
             return .unreachable
         }
+    }
+
+    /// Registers this launcher as the Sunshine app "NX2Apple" (idempotent), so the client's app
+    /// list leads straight into the launcher instead of only Desktop. The command reopens the app
+    /// bundle, which brings the running launcher to the front. Needs working web credentials, so
+    /// it runs after pairing and on start when credentials are already stored; failures are silent
+    /// because Desktop streaming still works without the entry.
+    private static func ensureLauncherApp(credentials: SunshineCredentials, launcherPath: String) async {
+        for attempt in 0..<10 {
+            if let apps = await apiRequest(path: "/api/apps", method: "GET", body: nil,
+                                           credentials: credentials),
+               let list = (try? JSONSerialization.jsonObject(with: apps)) as? [String: Any],
+               let entries = list["apps"] as? [[String: Any]] {
+                if entries.contains(where: { $0["name"] as? String == "NX2Apple" }) { return }
+                let entry: [String: Any] = [
+                    "name": "NX2Apple",
+                    "cmd": "/usr/bin/open -a \"\(launcherPath)\"",
+                    "exclude-global-prep-cmd": "false",
+                    "elevated": "false",
+                    "auto-detach": "true",
+                    "wait-all": "true",
+                    "exit-timeout": "5",
+                ]
+                _ = await apiRequest(path: "/api/apps", method: "POST",
+                                     body: try? JSONSerialization.data(withJSONObject: entry),
+                                     credentials: credentials)
+                return
+            }
+            if attempt < 9 { try? await Task.sleep(nanoseconds: 1_000_000_000) }
+        }
+    }
+
+    private static func apiRequest(path: String, method: String, body: Data?,
+                                   credentials: SunshineCredentials) async -> Data? {
+        guard let url = URL(string: "https://127.0.0.1:47990\(path)") else { return nil }
+        var request = URLRequest(url: url, timeoutInterval: 5)
+        request.httpMethod = method
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let basic = Data("\(credentials.username):\(credentials.password)".utf8).base64EncodedString()
+        request.setValue("Basic \(basic)", forHTTPHeaderField: "Authorization")
+        request.httpBody = body
+        let session = URLSession(configuration: .ephemeral, delegate: LoopbackTrustDelegate(), delegateQueue: nil)
+        defer { session.finishTasksAndInvalidate() }
+        guard let (data, response) = try? await session.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        return data
     }
 
     /// The pairing page only answers while Sunshine runs, so the card offers it only then.

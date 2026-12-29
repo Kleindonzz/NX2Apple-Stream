@@ -4,6 +4,9 @@ NX2Apple-Stream 新增串流功能的每次修复、变更都记录在这里，�
 
 ## 2026-12-29
 
+- 真机验证（jianhui 截图）：NXStream 已装 iPhone 并与 Mac 上 Sunshine 配对成功，应用列表显示 Desktop/Steam；画面、声音、延迟待确认。
+- 启动台注册为 Sunshine 应用：启动串流主机/配对成功后经 Sunshine API（/api/apps，托管或已存凭据）幂等注册「NX2Apple」条目，命令为 open -a 启动台本身，客户端应用列表可直达启动台；游戏逐个注册留作后续。
+
 - 完全内置串流（jianhui 要求）：Sunshine 打包进 app（新增 frontend/tools/bundle_sunshine.sh，构建时下载官方 Sunshine v2026.914.233613 macOS arm64 dmg、校验 sha256、提取 Sunshine.app 到 Contents/Resources 并附 GPL-3.0 LICENSE，保留 Sunshine 官方签名；由每次组装必跑的 nxbuild.py fetch 调用，避开 bundle_tools 缓存跳过；check_bundle.sh 增加 Sunshine 校验）。配对码内置到设置：串流卡片新增 4 位 PIN 输入+配对按钮，POST https://127.0.0.1:47990/api/pin（Basic auth、自签名证书仅放行 loopback）；内置 Sunshine 由启动台自动托管凭据（Keychain 存储、首次配对停→sunshine --creds 设随机密码→重启），外部 Sunshine 用卡片填写的网页账号（存 Keychain，不覆盖用户账号）；配对结果在卡片内显示。新增 13 个 stream.* 本地化键（中英德法已译，其余英文）。
 - 同步上游 LNPANDY/NX2Apple：e32fd69..09957295b（v1.5.8，4 个提交，2026-12-28），23 个文件，无串流文件冲突（4cf30f9）。
 
