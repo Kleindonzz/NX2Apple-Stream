@@ -42,6 +42,18 @@ package struct StreamingCard: View {
         return text == key ? status : text
     }
 
+    private var sessionText: String {
+        if store.sessionState == .offline { return loc.t("stream.sessionOffline") }
+        if store.sessionState == .available { return loc.t("stream.sessionAvailable") }
+        return loc.t("stream.sessionReserved")
+    }
+
+    private var sessionDot: Color? {
+        if store.sessionState == .available { return LauncherPalette.ready }
+        if store.sessionState == .offline { return LauncherPalette.unbuilt }
+        return LauncherPalette.building
+    }
+
     private var pinValid: Bool {
         pin.count == 4 && pin.allSatisfy(\.isNumber)
     }
@@ -176,15 +188,25 @@ package struct StreamingCard: View {
                 Button(loc.t("stream.appleTVPage")) { appleTVPageOpen = true }
                     .padTarget("set.streamAppleTVPage", scope: "main") { appleTVPageOpen = true }
             }
-            // Placeholders for host data the UI cannot show yet (paired clients, Sunshine
-            // permissions, the active session): the rows name what is coming and stay disabled
-            // until the host interface lands, instead of inventing state here.
+            // Host interface (kk): pairedClients is real data; permissions is always
+            // .unknown for now and shown as unknown, never as granted; sessionState only
+            // reports .offline/.available so far, other states fall through to a reserved
+            // label until the host reports them for real.
             CardDivider()
-            CardRow(loc.t("stream.pairedClients"), detail: loc.t("stream.waitingInterface")) { EmptyView() }
+            CardRow(loc.t("stream.pairedClients"),
+                    detail: store.pairedClients.isEmpty
+                        ? loc.t("stream.pairedClientsNone")
+                        : String(format: loc.t("stream.pairedClientsCount"), store.pairedClients.count),
+                    detail2: store.pairedClients.map(\.name).joined(separator: "\n")) { EmptyView() }
             CardDivider()
-            CardRow(loc.t("stream.permissions"), detail: loc.t("stream.waitingInterface")) { EmptyView() }
+            CardRow(loc.t("stream.permissions"),
+                    detail: store.permissions == .unknown
+                        ? loc.t("stream.permissionsUnknown") : loc.t("stream.permissionsOther"),
+                    detail2: store.permissions == .unknown ? loc.t("stream.permissionsUnknownHint") : "",
+                    dot: store.permissions == .unknown ? LauncherPalette.building : nil) { EmptyView() }
             CardDivider()
-            CardRow(loc.t("stream.activeSession"), detail: loc.t("stream.waitingInterface")) { EmptyView() }
+            CardRow(loc.t("stream.activeSession"),
+                    detail: sessionText, dot: sessionDot) { EmptyView() }
             if let address = store.lanAddress {
                 CardDivider()
                 CardRow(loc.t("stream.address"), detail: address, detail2: loc.t("stream.addressHint")) { EmptyView() }

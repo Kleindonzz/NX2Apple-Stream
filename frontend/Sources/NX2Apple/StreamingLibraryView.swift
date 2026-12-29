@@ -16,6 +16,7 @@ struct StreamingLibraryView: View {
     @EnvironmentObject var loc: Localizer
     @State private var focus = 0
     @State private var keyMonitor: Any?
+    @State private var stickLatched = false
 
     private var columns: Int { mode == .ios ? 6 : 5 }
     private var titleSize: CGFloat { mode == .ios ? 20 : 34 }
@@ -47,25 +48,49 @@ struct StreamingLibraryView: View {
                             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 24),
                                                      count: columns), spacing: 28) {
                                 ForEach(Array(games.enumerated()), id: \.element.id) { index, game in
-                                    cell(game, focused: index == focus, width: geo.size.width)
+                                    cell(game, focused: index == focus, width: mode == .ios ? geo.size.width : min(geo.size.width, geo.size.height * 16 / 9))
                                         .id(index)
                                         .onTapGesture { focus = index; play(game) }
                                 }
                             }
-                            .padding(4)
+                            .padding(mode == .ios ? 4 : 14)
                         }
                         .onChange(of: focus) { _, new in
                             withAnimation { proxy.scrollTo(new, anchor: .center) }
                         }
                     }
+                    if games.indices.contains(focus) {
+                        HStack(spacing: 12) {
+                            Text(games[focus].customName.isEmpty ? games[focus].name : games[focus].customName)
+                                .font(.system(size: nameSize, weight: .semibold)).lineLimit(1)
+                            if !games[focus].isReady {
+                                Text(loc.t("stream.libraryNotReady"))
+                                    .font(.system(size: nameSize - 2)).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Text("\(focus + 1) / \(games.count)")
+                                .font(.system(size: nameSize - 2)).foregroundStyle(.secondary)
+                        }
+                    }
                 }
             }
             .padding(mode == .ios ? 24 : 48)
+            // TV mode is designed for 16:9: on a taller or wider window the grid keeps
+            // that stage and centres, instead of stretching covers to the window.
+            .frame(width: mode == .ios ? geo.size.width : min(geo.size.width, geo.size.height * 16 / 9),
+                   height: geo.size.height)
             .frame(width: geo.size.width, height: geo.size.height)
             .background(Color.black.opacity(0.92))
             .foregroundStyle(.white)
         }
         .onAppear { watchGamepad(); watchKeys() }
+        .onChange(of: games.count) { _, count in
+            focus = count == 0 ? 0 : min(focus, count - 1)
+        }
+        // A pad connected (or forwarded) after the overlay opens drives focus too.
+        .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidConnect)) { _ in
+            watchGamepad()
+        }
         .onDisappear {
             if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
             keyMonitor = nil
@@ -92,6 +117,7 @@ struct StreamingLibraryView: View {
             .clipShape(RoundedRectangle(cornerRadius: mode == .ios ? 14 : 18))
             .overlay(RoundedRectangle(cornerRadius: mode == .ios ? 14 : 18)
                 .strokeBorder(focused ? Color.yellow : Color.clear, lineWidth: 5))
+            .opacity(game.isReady ? 1 : 0.45)
             .scaleEffect(focused ? 1.04 : 1)
             Text(game.customName.isEmpty ? game.name : game.customName)
                 .font(.system(size: nameSize, weight: focused ? .bold : .regular))
@@ -103,7 +129,18 @@ struct StreamingLibraryView: View {
 
     private func move(_ delta: Int) {
         guard !games.isEmpty else { return }
-        focus = min(max(0, focus + delta), games.count - 1)
+        if delta == -columns {
+            // Up from the first row stays put instead of jumping to the first cell.
+            guard focus >= columns else { return }
+            focus -= columns
+        } else if delta == columns {
+            // Down keeps the column: same column in the last row, else the last cell.
+            let target = focus + columns
+            if target < games.count { focus = target }
+            else if focus / columns < (games.count - 1) / columns { focus = games.count - 1 }
+        } else {
+            focus = min(max(0, focus + delta), games.count - 1)
+        }
     }
 
     private func playFocused() {
@@ -126,8 +163,8 @@ struct StreamingLibraryView: View {
             case 124: move(1)
             case 126: move(-columns)
             case 125: move(columns)
-            case 36: playFocused()
-            case 53: onExit()
+            case 36: if !event.isARepeat { playFocused() }
+            case 53: if !event.isARepeat { onExit() }
             default: return event
             }
             return nil
@@ -144,6 +181,14 @@ struct StreamingLibraryView: View {
             pad.dpad.down.pressedChangedHandler = { _, _, pressed in if pressed { move(columns) } }
             pad.buttonA.pressedChangedHandler = { _, _, pressed in if pressed { playFocused() } }
             pad.buttonB.pressedChangedHandler = { _, _, pressed in if pressed { onExit() } }
+            // Left stick mirrors the D-pad, edge-triggered past a threshold so one
+            // push moves one cell instead of racing across the grid.
+            pad.leftThumbstick.valueChangedHandler = { _, x, y in
+                let step = (abs(x) > 0.6, abs(y) > 0.6)
+                if step.0 && !stickLatched { move(x > 0 ? 1 : -1) }
+                else if step.1 && !stickLatched { move(y > 0 ? -columns : columns) }
+                stickLatched = step.0 || step.1
+            }
         }
     }
 }

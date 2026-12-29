@@ -4,6 +4,12 @@ NX2Apple-Stream 新增串流功能的每次修复、变更都记录在这里，�
 
 ## 2026-12-29
 
+- 串流设置卡接主机接口（zhou，纯 UI）：已配对客户端行实显计数与名单（真实数据）；Sunshine 权限行按未知态显示并给系统设置检查引导，不假装已授权；正在串流的客户端行呈现离线/可用，其余状态预留文案等主机真实报告。接口定义（SunshineStore 的 permissions/pairedClients/sessionState）待 kk 合并，本 patch 只按接口名接 UI。新增文案中/英/德/法齐全。无 Mac 未编译未真机验证，待云编译与真机确认。
+
+- 大屏幕模式 UI 收尾（zhou，纯 UI）：电视模式按 16:9 舞台居中、非 16:9 窗口不拉伸封面；焦点环缩放不再被网格裁切；上下移动按行列走（首行上移不跳格、下移保持列）；游戏库变化时焦点自动收回范围内；底部显示当前焦点游戏名、未就绪提示与位置计数，未就绪封面变暗；手柄热插拔后也能导航，左摇杆阈值触发一推一格；方向键可长按连移、回车/Esc 不连发。iPhone 呈现维持 iOS 样式。新增文案中/英/德/法齐全。无 Mac 未编译未真机验证，待云编译与真机确认。
+
+- iOS/tvOS 串流入口 UI 收尾（zhou，纯 UI 未碰 Moonlight 核心）：串流页呈现完整界面状态机（发现中/已发现/未发现、已保存主机在线状态与删除、手动添加地址校验、配对 PIN 占位与等待、连接中、直达游戏库、失败重试），四步进度（发现/配对/连接/游戏库）随状态点亮，记住上次主机；Moonlight 核心未接入时连接明确落入核心未接入状态并引导 NXStream，不假装串流，真实 PIN 与连接状态等核心接口（代码内 TODO(core) 标注）。页面与游戏库入口文案全部本地化（ios.ui.streaming* 25 键，中/英/德/法及其余 shell 语言齐全，catalog 由工具生成）。无 Mac 未编译未真机验证，待云编译与真机确认。
+
 - 主机核心复核补缺口（kk）：修复自动注册 NX2Apple 应用不生效——POST /api/apps 缺 index（新应用须 -1、更新须当前 index）被 Sunshine 拒绝，客户端只看到 Desktop/Steam；注册触发从仅启动/卡片配对后扩到刷新发现 Sunshine 运行中即注册，旧命令路径自动更新，保存失败重试不再静默。内置 Sunshine 改用独立 HOME（~/Library/Application Support/NX2Apple/SunshineHome）运行与设凭据，不再与外部安装共享 ~/.config/sunshine，托管凭据接管不再覆盖用户外部账号与应用列表；运行中进程按路径区分内置/外部。PIN 配对按响应体 status 判定成败（错误 PIN 也是 HTTP 200），支持 pairing_id 待配对列表，托管密码失效时自动重新生成重试一次；Keychain 托管/外部凭据分槽存储互不覆盖，旧单槽自动迁移。打包：nxbuild.py fetch 先打包 Sunshine 再查 nxkit pin，check_bundle.sh 缺 Sunshine.app 改为失败。新增 UI 真实状态接口：SunshineStore 的 permissions（Sunshine 自身 TCC 权限启动台查不到，如实 unknown）、pairedClients（/api/clients/list）、sessionState（无会话 API，仅 offline/available）。无 Mac 真机验证，待云编译与真机确认。
 
 - tvOS 构建页 UI 收尾（zhou，纯 UI 未碰主机/Moonlight 核心）：构建页呈现状态机（待机/构建中/已构建待签名/失败，安装中与成功态预留给签名安装接口），四步进度（找设备/构建/签名/安装）逐项标完成/进行中/等待/失败，构建中带进度条；构建前检查行明示配对状态，开发者模式与签名状态暂无接口如实标注未核对；失败明示原因（构建失败附可选中复制的编译输出）并给重试入口；已配对设备可点选，设备列表接口接通前明示仍装第一台。新增文案中/英/德/法齐全。无 Mac 未编译未真机验证，待云编译与真机确认。

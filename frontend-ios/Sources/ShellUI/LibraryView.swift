@@ -231,7 +231,7 @@ public struct LibraryView: View {
                 }
                 if !menuPresented {
                     Button { streamingOpen = true } label: {
-                        Label("串流", systemImage: "tv.and.mediabox")
+                        Label(ShellStrings.text("Streaming"), systemImage: "tv.and.mediabox")
                             .padding(.horizontal, 14).padding(.vertical, 10)
                             .background(.ultraThinMaterial, in: Capsule())
                     }
