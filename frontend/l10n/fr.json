@@ -1,14 +1,5 @@
 {
   "_language": {
-  "ios.ui.streamingAppListFallback": "L'application NX2Apple est introuvable sur le Mac. Choisissez une application dans la liste de l'hôte.",
-  "ios.ui.streamingBackToHosts": "Retour aux hôtes",
-  "ios.ui.streamingExitConfirmMessage": "Le flux va s'arrêter. Vos hôtes enregistrés restent sur cet appareil.",
-  "ios.ui.streamingExitConfirmTitle": "Quitter la bibliothèque du Mac ?",
-  "ios.ui.streamingFailedAuth": "Le Mac a refusé les identifiants de jumelage. Vérifiez les réglages de streaming sur le Mac et réessayez.",
-  "ios.ui.streamingFailedCredentials": "Le Mac n'a pas encore d'identifiants de streaming. Ouvrez d'abord les réglages de streaming sur le Mac.",
-  "ios.ui.streamingLicense": "Licence Moonlight",
-  "ios.ui.streamingManualExit": "Vous avez quitté la bibliothèque du Mac. Vos hôtes enregistrés sont toujours là.",
-  "ios.ui.streamingReconnect": "Reconnecter",
     "locales": [
       "fr",
       "french"
@@ -2062,6 +2053,15 @@
   "ios.ui.streamingPairHint": "Le jumelage affiche un code PIN ici. Saisissez-le sur le Mac dans Réglages, Streaming, et le flux s'ouvre directement dans la bibliothèque du lanceur.",
   "ios.ui.streamingPaired": "Jumelé",
   "ios.ui.streamingPinUnavailable": "Code PIN pas encore disponible",
+  "ios.ui.streamingAppListFallback": "L'application NX2Apple est introuvable sur le Mac. Choisissez une application dans la liste de l'hôte.",
+  "ios.ui.streamingBackToHosts": "Retour aux hôtes",
+  "ios.ui.streamingExitConfirmMessage": "Le flux va s'arrêter. Vos hôtes enregistrés restent sur cet appareil.",
+  "ios.ui.streamingExitConfirmTitle": "Quitter la bibliothèque du Mac ?",
+  "ios.ui.streamingFailedAuth": "Le Mac a refusé les identifiants de jumelage. Vérifiez les réglages de streaming sur le Mac et réessayez.",
+  "ios.ui.streamingFailedCredentials": "Le Mac n'a pas encore d'identifiants de streaming. Ouvrez d'abord les réglages de streaming sur le Mac.",
+  "ios.ui.streamingLicense": "Licence Moonlight",
+  "ios.ui.streamingManualExit": "Vous avez quitté la bibliothèque du Mac. Vos hôtes enregistrés sont toujours là.",
+  "ios.ui.streamingReconnect": "Reconnecter",
   "ios.ui.streamingReconnecting": "Reconnexion à la bibliothèque du Mac",
   "ios.ui.streamingSavedHosts": "Hôtes enregistrés",
   "ios.ui.streamingStepFind": "Trouver",

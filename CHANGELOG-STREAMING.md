@@ -4,6 +4,8 @@ NX2Apple-Stream 新增串流功能的每次修复、变更都记录在这里，�
 
 ## 2026-12-29
 
+- 修复 l10n 键嵌套：core v3 新增的 9 个 ios.ui.streaming* 键被误写进 10 语 l10n JSON 的 _language 对象内（顶层查不到、Qt 本地化键测试失败），移回顶层；本地 test_localization_keys.py 10 项全过。macOS 编译 run 52479941672 attempt 2 Build 步仍 exit 1，待新一轮云编译确认。未真机验证。
+
 - Moonlight 核心第 1 项 v3（jielun，取代 v2 不叠加）：新增 StreamingSpec 核心规格契约，按 kk 接口落地默认选固定条目 NX2Apple 直达游戏库、找不到回退应用列表不自动连 Desktop，PIN 客户端生成 4 位、120 秒超时自动换新不复用、被拒换新不重试同 PIN、失败五值枚举，serverinfo 为准更新配对与 codec、TXT 不依赖保留手动 IP，参数 iPhone 1080p60/20Mbps 与 Apple TV 4K60/40Mbps 两档 HEVC 回退 H.264 码率钳制 1–100Mbps；按 zhou 接口核心回报退出二次确认、手动退出与异常断线文案分开、重连进度与 reconnecting 状态、tvOS 构建/签名状态机预留；app 内附 Moonlight LICENSE，GPL 源码提供为公开仓库链接加 Release commit 占位（发布时填实际 commit）。crypto 仍缺、transport 仍占位落 coreUnavailable，未编译未真机验证，待云编译与真机确认。
 
 - Moonlight 核心最小闭环集成（jielun 第 1 项 v2，取代 v1）：frontend-ios 新增 MoonlightCore（主机模型、phase 状态机、Bonjour _nvstream._tcp 发现、保存/配对标记持久化、MoonlightTransport 协议缝）与 MoonlightCommonC（vendored moonlight-common-c GPL-3.0 + enet 1.3.13/nanors MIT，LICENSE 与署名保留）；StreamingView 改 core 驱动、TODO(core) 移除，状态机按 zhou 接口含 reconnecting（断线重连/返回，手动退出与异常断线文案分开）；串流参数按 kk 约定：条目名固定 NX2Apple 默认直达游戏库找不到回退列表不自动连 Desktop，iPhone 默认 1080p60/20Mbps/HEVC 回退 H.264，Apple TV 4K60/40Mbps/HEVC 码率可调，PIN 客户端生成 4 位在 Mac 设置卡输入、被拒不重试同 PIN，TXT 不依赖以 serverinfo 为准保留手动 IP。仍缺 OpenSSL/mbedTLS，vendored .c 继续排除只编 shim，transport 占位连接诚实落 coreUnavailable 不假装串流；OpenSSL 预编译依赖包已备给 jielun。GPL-3.0：C 核心链入共用启动台后整个 app 分发受 GPL-3.0 约束，仓库公开即源码、Release 放链接与 commit、app 内附 Moonlight LICENSE（kk 约定）。未编译未真机验证，待云编译与真机确认。

@@ -1,14 +1,5 @@
 {
   "_language": {
-  "ios.ui.streamingAppListFallback": "Mac 上没有找到 NX2Apple 应用，请从主机应用列表中选择。",
-  "ios.ui.streamingBackToHosts": "返回主机列表",
-  "ios.ui.streamingExitConfirmMessage": "串流将停止，已保存的主机保留在本机。",
-  "ios.ui.streamingExitConfirmTitle": "离开 Mac 游戏库？",
-  "ios.ui.streamingFailedAuth": "Mac 拒绝了配对凭据。请检查 Mac 上的串流设置后重试。",
-  "ios.ui.streamingFailedCredentials": "Mac 还没有串流凭据。请先在 Mac 上打开串流设置。",
-  "ios.ui.streamingLicense": "Moonlight 许可证",
-  "ios.ui.streamingManualExit": "你已离开 Mac 游戏库，已保存的主机还在。",
-  "ios.ui.streamingReconnect": "重新连接",
     "locales": [
       "zh",
       "chinese"
@@ -2062,6 +2053,15 @@
   "ios.ui.streamingPairHint": "配对时这里会显示 PIN，在 Mac 启动台设置 → 串流里输入，连接后直达启动台游戏库。",
   "ios.ui.streamingPaired": "已配对",
   "ios.ui.streamingPinUnavailable": "PIN 暂不可用",
+  "ios.ui.streamingAppListFallback": "Mac 上没有找到 NX2Apple 应用，请从主机应用列表中选择。",
+  "ios.ui.streamingBackToHosts": "返回主机列表",
+  "ios.ui.streamingExitConfirmMessage": "串流将停止，已保存的主机保留在本机。",
+  "ios.ui.streamingExitConfirmTitle": "离开 Mac 游戏库？",
+  "ios.ui.streamingFailedAuth": "Mac 拒绝了配对凭据。请检查 Mac 上的串流设置后重试。",
+  "ios.ui.streamingFailedCredentials": "Mac 还没有串流凭据。请先在 Mac 上打开串流设置。",
+  "ios.ui.streamingLicense": "Moonlight 许可证",
+  "ios.ui.streamingManualExit": "你已离开 Mac 游戏库，已保存的主机还在。",
+  "ios.ui.streamingReconnect": "重新连接",
   "ios.ui.streamingReconnecting": "正在重新连接 Mac 游戏库",
   "ios.ui.streamingSavedHosts": "已保存的主机",
   "ios.ui.streamingStepFind": "发现",
