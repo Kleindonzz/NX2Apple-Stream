@@ -7,7 +7,7 @@ import Foundation
 /// names leave permanent `.plist` files in `~/Library/Preferences`. An in-memory `UserDefaults` subclass avoids both `cfprefsd`
 /// IPC and filesystem writes on macOS and iOS Simulator alike.
 ///
-/// The same file is in ShellHostTests and ShellUITests so neither target needs an extra shared module. `TestDefaultsTests` checks
+/// The same file is in ShellHostTests, ShellUITests and MoonlightCoreTests so no target needs an extra shared module. `TestDefaultsTests` checks
 /// that the copies match and that no test makes a suite another way.
 enum TestDefaults {
     /// A new, empty isolated `UserDefaults` instance.

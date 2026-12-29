@@ -16,10 +16,7 @@ private final class FakeTransport: MoonlightTransport {
 @MainActor
 final class StreamingCoreTests: XCTestCase {
     private func makeDefaults() -> UserDefaults {
-        let suite = "StreamingCoreTests.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        defaults.removePersistentDomain(forName: suite)
-        return defaults
+        TestDefaults.make("StreamingCoreTests")
     }
 
     func testUnavailableTransportLandsInCoreUnavailable() {

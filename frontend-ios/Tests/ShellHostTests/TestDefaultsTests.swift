@@ -32,7 +32,7 @@ import Testing
     }
 
     @Test func copiesInTestTargetsMatch() throws {
-        let copies = try ["ShellHostTests", "ShellUITests"].map {
+        let copies = try ["ShellHostTests", "ShellUITests", "MoonlightCoreTests"].map {
             try String(contentsOf: tests.appendingPathComponent($0 + "/TestDefaults.swift"), encoding: .utf8)
         }
         #expect(Set(copies).count == 1, "TestDefaults.swift differs between the iOS test targets")

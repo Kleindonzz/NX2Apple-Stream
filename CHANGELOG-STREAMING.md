@@ -2,6 +2,10 @@
 
 NX2Apple-Stream 新增串流功能的每次修复、变更都记录在这里，最新在上。上游功能更新见 CHANGELOG.md。
 
+## 2026-12-30
+
+- tests #71 修复：BuildFailureTests 三类（compile/signing/certificate）登记为状态类、ShellInstallTests 期望改编译失败文案；MoonlightHTTP 空 query 不再带尾随 `?`；MoonlightCoreTests 改用 TestDefaults.make（新增同份 TestDefaults.swift，副本一致性检查扩到三 target）。
+
 ## 2026-12-29
 
 - 修复构建失败误报「签名失败」：xcodebuild 在签名步先编译，ShellInstall+Failure.swift 兜底此前一律报 dev.signFailed，编译错误也被说成签名失败。BuildFailureClassifier 新增 xcodeBuildFailure 分类（编译/签名/证书三类，编译优先于签名、证书优先于通用签名），抽取关键错误行作摘要；新增 BuildFailureKind.compileError/signingError/certificateError，失败卡片显示真实类别与错误行，签名/证书类给打开 Xcode 按钮。文案 dev.compileFailed/dev.certificateFailed 与 fail.*Error.what/next 中英德法齐全，其余 6 种语言先填英文（集成时修正 patch 把键误放进 _language 对象、并补齐 10 语言顶层键）。补 BuildFailureRowsTests 回归。Linux 无 Apple 工具链未编译未真机验证，待云端 swift test 与真机构建失败各一例确认。GPL-3.0 影响不变。

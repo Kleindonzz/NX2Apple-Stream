@@ -38,7 +38,7 @@ public struct MoonlightHTTPClient: Sendable {
         components.host = hostAddress
         components.port = Int(useHTTPS ? httpsPort : httpPort)
         components.path = path
-        components.queryItems = query
+        components.queryItems = query.isEmpty ? nil : query   // empty array renders a trailing ?
         guard let url = components.url else { return nil }
         var request = URLRequest(url: url)
         request.timeoutInterval = timeout

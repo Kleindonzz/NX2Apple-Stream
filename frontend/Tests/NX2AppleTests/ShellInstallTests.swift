@@ -1022,7 +1022,7 @@ import NXModel
         """)
         let result = install(installer(f), f)
         XCTAssertFalse(result.ok)
-        XCTAssertEqual(result.message, "Signing failed: /fixture/Shell.swift:8:12: error: cannot find 'startShell' in scope")
+        XCTAssertEqual(result.message, "Build failed while compiling: /fixture/Shell.swift:8:12: error: cannot find 'startShell' in scope")
     }
 
     func testConnectionFromTheRealDeviceList() throws {
