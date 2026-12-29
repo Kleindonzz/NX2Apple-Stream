@@ -11,58 +11,54 @@ let package = Package(
         // The host layer behind the views: catalogue, settings, game data, cloud saves, log and the launcher seam.
         .library(name: "ShellHost", targets: ["ShellHost"]),
         // The Moonlight streaming core: host model, discovery and the pair-and-connect
-        // state machine the streaming page renders (GPL-3.0 once the C core is linked).
+        // state machine the streaming page renders (GPL-3.0, the C core is linked).
         .library(name: "MoonlightCore", targets: ["MoonlightCore"]),
         .executable(name: "ShellDemo", targets: ["ShellDemo"])
     ],
     targets: [
-        // Vendored moonlight-common-c (GPL-3.0) with enet and nanors. The C sources
-        // stay excluded until OpenSSL/mbedTLS is provided too, see
-        // Sources/MoonlightCommonC/README.md.
-        .target(name: "MoonlightCommonC", exclude: [
+        // OpenSSL 4.1.1 prebuilt from moonlight-apple-deps v4 (see
+        // Sources/MoonlightCommonC/openssl/README-crypto-deps.md). The .a
+        // slices are not committed (63 MB of binaries): run
+        // tools/fetch_moonlight_deps.py once after checkout (build_shell.sh
+        // and CI do) to download the pinned deps zip and assemble Vendor/.
+        // Slices cover
+        // iOS/tvOS device and simulator only, so the dependency below is
+        // conditional: the macOS build compiles the C sources against the
+        // vendored headers but does not link OpenSSL (no macOS slice was
+        // provided), and nothing on macOS may call into the C core.
+        .binaryTarget(name: "libcrypto", path: "Vendor/OpenSSL/libcrypto.xcframework"),
+        .binaryTarget(name: "libssl", path: "Vendor/OpenSSL/libssl.xcframework"),
+        // libexpat 2.11.0 prebuilt from the same moonlight-apple-deps v4 zip
+        // (headers in Sources/MoonlightCommonC/expat, MIT). Same slice layout
+        // as OpenSSL, so the dependency below is conditional the same way.
+        .binaryTarget(name: "libexpat", path: "Vendor/Expat/libexpat.xcframework"),
+        // Vendored moonlight-common-c (GPL-3.0) with enet, nanors, OpenSSL
+        // and expat headers. The C core is enabled: every vendored .c builds
+        // except enet/win32.c (Windows only), including src/Pairing.c now
+        // that libexpat is vendored (see Sources/MoonlightCommonC/README.md).
+        // Pairing entry points link on iOS/tvOS; on macOS nothing may call
+        // into the C core (no OpenSSL/expat macOS slices).
+        .target(name: "MoonlightCommonC", dependencies: [
+            .target(name: "libcrypto", condition: .when(platforms: [.iOS, .tvOS])),
+            .target(name: "libssl", condition: .when(platforms: [.iOS, .tvOS])),
+            .target(name: "libexpat", condition: .when(platforms: [.iOS, .tvOS]))
+        ], exclude: [
             "README.md", "LICENSE.txt",
-            "src/AudioStream.c",
-            "src/ByteBuffer.c",
-            "src/Connection.c",
-            "src/ConnectionTester.c",
-            "src/ControlStream.c",
-            "src/FakeCallbacks.c",
-            "src/InputStream.c",
-            "src/LinkedBlockingQueue.c",
-            "src/Misc.c",
-            "src/Pairing.c",
-            "src/Platform.c",
-            "src/PlatformCrypto.c",
-            "src/PlatformSockets.c",
-            "src/RecorderCallbacks.c",
-            "src/RtpAudioQueue.c",
-            "src/RtpVideoQueue.c",
-            "src/RtspConnection.c",
-            "src/RtspParser.c",
-            "src/SdpGenerator.c",
-            "src/SimpleStun.c",
-            "src/VideoDepacketizer.c",
-            "src/VideoFormats.c",
-            "src/VideoStream.c",
             "enet/LICENSE",
-            "enet/callbacks.c",
-            "enet/compress.c",
-            "enet/host.c",
-            "enet/list.c",
-            "enet/packet.c",
-            "enet/peer.c",
-            "enet/protocol.c",
-            "enet/unix.c",
             "enet/win32.c",
             "nanors/LICENSE",
-            "nanors/rs.c",
-            "nanors/rs16.c",
-            "nanors/rs16_afft.c",
-            "nanors/deps/obl/oblas16.c",
-            "nanors/deps/obl/oblas16_afft.c",
-            "nanors/deps/obl/oblas_common.c",
-            "nanors/deps/obl/oblas_lite.c"
-        ], publicHeadersPath: "include"),
+            "openssl/README-crypto-deps.md",
+            "openssl/LICENSE.txt",
+            "expat/LICENSE",
+            "shim.c"
+        ], publicHeadersPath: "include", cSettings: [
+            .headerSearchPath("src"),
+            .headerSearchPath("enet/include"),
+            .headerSearchPath("nanors"),
+            .headerSearchPath("nanors/deps/obl"),
+            .headerSearchPath("openssl/include"),
+            .headerSearchPath("expat/include")
+        ]),
         .target(name: "MoonlightCore", dependencies: ["MoonlightCommonC"]),
         .target(name: "ShellUI", dependencies: ["MoonlightCore"], resources: [.process("Resources")]),
         .target(name: "ShellControllers", dependencies: ["ShellUI"]),

@@ -143,4 +143,44 @@ final class StreamingCoreTests: XCTestCase {
         XCTAssertFalse(StreamingCore.isValidHost(""))
         XCTAssertFalse(StreamingCore.isValidHost("two words"))
     }
+
+    func testHTTPRequestSeamMatchesHttpManagerPaths() {
+        let client = MoonlightHTTPClient(hostAddress: "192.168.1.10", uniqueId: "uid1")
+        XCTAssertEqual(client.httpServerInfoRequest()?.url?.absoluteString,
+                       "http://192.168.1.10:47989/serverinfo")
+        XCTAssertEqual(client.serverInfoRequest()?.url?.absoluteString,
+                       "https://192.168.1.10:47984/serverinfo?uniqueid=uid1")
+        XCTAssertEqual(client.appListRequest()?.url?.path, "/applist")
+        XCTAssertEqual(client.quitRequest()?.url?.path, "/cancel")
+        let launch = client.launchRequest(verb: "launch", appId: "7",
+                                          configuration: StreamingConfiguration(platform: .iPhone),
+                                          riKeyHex: "ab", riKeyId: 3)
+        XCTAssertTrue(launch?.url?.absoluteString.contains("mode=1920x1080x60") == true)
+        XCTAssertNil(client.launchRequest(verb: "bogus", appId: "7",
+                                          configuration: StreamingConfiguration(platform: .iPhone),
+                                          riKeyHex: "ab", riKeyId: 3))
+    }
+
+    func testServerInfoAndAppListXMLParsing() {
+        let infoXML = """
+        <root status_code="200"><hostname>Mac</hostname><uniqueid>abc</uniqueid>        <HttpsPort>47984</HttpsPort><PairStatus>1</PairStatus>        <ServerCodecModeSupport>257</ServerCodecModeSupport></root>
+        """
+        let info = MoonlightXML.parseServerInfo(Data(infoXML.utf8))
+        XCTAssertEqual(info?.hostName, "Mac")
+        XCTAssertEqual(info?.isPaired, true)
+        XCTAssertEqual(info?.supportsHEVC, true)
+        let appsXML = """
+        <root><App><AppTitle>Desktop</AppTitle><ID>1</ID></App>        <App><AppTitle>NX2Apple</AppTitle><ID>2</ID></App></root>
+        """
+        XCTAssertEqual(MoonlightXML.parseAppList(Data(appsXML.utf8)).map(\.title),
+                       ["Desktop", "NX2Apple"])
+    }
+
+    func testLimelightTransportHonestlyUnavailable() {
+        let transport = LimelightTransport(uniqueId: "uid1")
+        XCTAssertFalse(transport.isAvailable)
+        XCTAssertEqual(transport.unavailableFailure, .pairingUnavailable)
+        XCTAssertEqual(StreamingFailure.pairingUnavailable.localizationKey,
+                       "ios.ui.streamingFailedPairingUnavailable")
+    }
 }

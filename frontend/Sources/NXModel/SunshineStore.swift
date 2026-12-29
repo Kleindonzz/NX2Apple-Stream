@@ -365,7 +365,7 @@ import NXCore
         }
     }
 
-    private static func performAppleTVBuildInstall(target: ClientTarget) -> String {
+    private nonisolated static func performAppleTVBuildInstall(target: ClientTarget) -> String {
         let devices = runTool("/usr/bin/xcrun", ["devicectl", "list", "devices"])
         let wanted = target == .tvos ? "Apple TV" : "iPhone"
         guard devices.localizedCaseInsensitiveContains(wanted) else {
@@ -386,7 +386,7 @@ import NXCore
         return "built-needs-signing"
     }
 
-    private static func runTool(_ tool: String, _ arguments: [String]) -> String {
+    private nonisolated static func runTool(_ tool: String, _ arguments: [String]) -> String {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: tool)
         process.arguments = arguments

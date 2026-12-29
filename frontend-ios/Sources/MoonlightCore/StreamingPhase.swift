@@ -32,6 +32,7 @@ public enum StreamingFailure: Equatable, Sendable {
     case appNotFound
     case streamDropped
     case rendererUnavailable
+    case pairingUnavailable
     case other(String)
 
     public var message: String {
@@ -44,6 +45,7 @@ public enum StreamingFailure: Equatable, Sendable {
         case .appNotFound: "The Mac launcher app was not found on the host, so the library cannot open."
         case .streamDropped: "The stream disconnected."
         case .rendererUnavailable: "Video decoding is not available in this build yet."
+        case .pairingUnavailable: "Pairing is not available in this build yet."
         case .other(let reason): reason
         }
     }
@@ -61,6 +63,7 @@ extension StreamingFailure {
         case .appNotFound: "ios.ui.streamingFailedAppNotFound"
         case .streamDropped: "ios.ui.streamingFailedDropped"
         case .rendererUnavailable: "ios.ui.streamingFailedRenderer"
+        case .pairingUnavailable: "ios.ui.streamingFailedPairingUnavailable"
         case .other: "ios.ui.streamingFailedDropped"
         }
     }

@@ -50,3 +50,7 @@ frontend/NX2Apple.app/
 # Local public artwork for the Nintendo screenshot demo.
 /frontend-ios/Demo/ReviewCatalog/*
 !/frontend-ios/Demo/ReviewCatalog/README.md
+
+# Moonlight prebuilt libraries (OpenSSL/libexpat xcframework slices, fetched by
+# frontend-ios/tools/fetch_moonlight_deps.py, not committed)
+frontend-ios/Vendor/**/*.a

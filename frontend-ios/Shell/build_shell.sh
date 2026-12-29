@@ -30,6 +30,8 @@ mkdir -p "$SHELL_DIR" || die "mkdir $SHELL_DIR"; S=$(cd "$SHELL_DIR" && pwd)
 [ -n "${DM_SHELL_PACKAGE:-}" ] || DM_SHELL_PACKAGE=$DEFAULT_PKG
 export DM_SHELL_PACKAGE
 [ -f "$DM_SHELL_PACKAGE/Package.swift" ] || die "no Swift package at $DM_SHELL_PACKAGE (DM_SHELL_PACKAGE)"
+# Moonlight C core prebuilt libraries (OpenSSL/libexpat xcframeworks) are fetched, not committed
+python3 "$DM_SHELL_PACKAGE/tools/fetch_moonlight_deps.py" || die "fetch_moonlight_deps.py (Moonlight OpenSSL/libexpat libraries)"
 [ "$S" != "$SHELL_ROOT" ] && [ "$S" != "$DM_SHELL_PACKAGE" ] || die "the shell project must be outside frontend-ios"
 
 ENGINE_ROOT=${DM_ENGINE_DIR:-}

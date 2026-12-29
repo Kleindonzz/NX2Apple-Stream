@@ -58,8 +58,9 @@ public enum StreamingTransportEvent: Sendable {
 /// the generated PIN), launch or resume `configuration.appName`, then start the
 /// moonlight-common-c connection with video/audio renderer callbacks and controller input.
 public protocol MoonlightTransport: AnyObject {
-    /// False when this build has no protocol core linked (missing enet/nanors/OpenSSL
-    /// vendoring or renderer). The core then lands in `.coreUnavailable`, honestly.
+    /// False when this build cannot pair and stream end to end yet (expat-backed
+    /// pairing or the renderer missing). The core then lands in
+    /// `.coreUnavailable`, honestly.
     var isAvailable: Bool { get }
     func pairAndConnect(host: StreamingHost, configuration: StreamingConfiguration,
                         events: @escaping @Sendable (StreamingTransportEvent) -> Void)
@@ -70,8 +71,9 @@ public protocol MoonlightTransport: AnyObject {
     func sendController(_ state: StreamingControllerState)
 }
 
-/// Placeholder used until the Limelight subset and moonlight-common-c are linked.
+/// Placeholder kept as the default until pairing (expat) and the renderer land.
 /// Reports nothing and claims no availability, so pairing ends in `.coreUnavailable`.
+/// `LimelightTransport` in MoonlightHTTP.swift is the real HTTP seam behind it.
 public extension MoonlightTransport {
     func pairingPinRegenerated(_ pin: String) {}
 }
