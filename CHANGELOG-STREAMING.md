@@ -4,6 +4,9 @@ NX2Apple-Stream 新增串流功能的每次修复、变更都记录在这里，�
 
 ## 2026-12-30
 
+- tests run 52576692853 修复：xcodeBuildFailure 摘要改取最后一行匹配错误（此前取第一行），与 ShellInstallTests testOtherXcodeFailuresStillShowTheLastError 期望对齐，分类不变。
+- 修复 Mac launcher i18n 失败（tests run 52576692853，main 8147e38，zhou patch 回传集成）：BuildFailureRowsTests 6 条断言，sv.json 的 fail.compileError/signingError/certificateError 的 what/next 仍是英文占位，现译为自然瑞典语（术语与既有 fail.* 一致：signering、provisioneringsprofil、signeringscertifikat、Bygg sedan igen；Xcode 菜单按既有译法 Inställningar > Konton）。fail.* 全表复查无其他英文占位；范围外 sv 仍有 233 键与英文相同（多为 stream/launch 等未译或专有名词），本次不改。l10n_shell_catalogs.py 已跑，fail.* 非 ios.ui 键、生成文件无变化。Linux 无 Swift 工具链未跑 swift test，待云端重跑确认。GPL-3.0 影响不变。
+
 - tests #71 修复：BuildFailureTests 三类（compile/signing/certificate）登记为状态类、ShellInstallTests 期望改编译失败文案；MoonlightHTTP 空 query 不再带尾随 `?`；MoonlightCoreTests 改用 TestDefaults.make（新增同份 TestDefaults.swift，副本一致性检查扩到三 target）。
 
 - 修复 tests #71（run 52558633531，main b18123e）三项 UI 失败（zhou，patch 回传集成）：DesignRulesTests 的 raw colour 清零，StreamingLibraryView 焦点环改 DS.Color.accent（选择与焦点色）并补 import NXLauncher，AppleTVBuildView 七处按语义改 status token（前置检查 ready 用 statusReady、missing 与待签名用 statusWarning、步骤完成与安装成功用 statusSuccess、步骤失败与失败行用 statusError）；GalleryCoverageTests 补登记，AppleTVBuildView 与 StreamingLibraryView 及 StreamingCard 的 Apple TV sheet 在 GalleryCoverage 理由表登记一条（两页出现时读真实主机：devicectl 列配对设备、手柄监听与全局键监听、真实封面缓存，fixture 场景不得触碰，待配对 Apple TV 的 Mac 上核对），COVERAGE.md 按生成格式手工同步（视图 246/258、呈现 37/45、状态 288/288，含 BuildFailureKind 新增 compileError/signingError/certificateError 三行，场景数 353）；SourceSizeTests 瘦身，LauncherView.swift 807 行拆到 788 行，LauncherGalleryState 移到同目录新文件，currentPadScope 与 openKeysSettingsFromDiagnostics 移到 LauncherView+PadScope.swift extension（所读五个 @State 按 ARCHITECTURE.md 约定去掉 private），行为不变。Linux 无 Swift 工具链未跑 swift test，本地以 Python 复刻三项测试的判定（raw colour 正则全仓扫描、gallery inventory 与状态枚举清单、行数上限）核对，待云端 swift test 确认，未真机验证。GPL-3.0 影响不变。

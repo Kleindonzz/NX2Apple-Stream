@@ -43,18 +43,18 @@ package enum BuildFailureClassifier {
     private static let signingPattern =
         #"(?i)(?:Command CodeSign failed|codesign[^\n]*(?:failed|error)|signing for [^\n]+ requires a development team|requires a provisioning profile|provisioning profile[^\n]*(?:expired|doesn'?t match|not found)|entitlements[^\n]*(?:error|invalid|not allowed))"#
 
-    /// Category plus the key error line (first compile error, else the matching signing/certificate line),
+    /// Category plus the key error line (last compile error, else the last matching signing/certificate line),
     /// trimmed for display. Compile wins over the rest: xcodebuild never reaches signing after a compile error.
     /// Certificate wins over generic signing. nil when nothing matches, so callers keep their old fallback.
     package static func xcodeBuildFailure(in log: String) -> (category: XcodeBuildCategory, summary: String)? {
         let lines = log.split(whereSeparator: \.isNewline).map { String($0).trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        func first(_ pattern: String) -> String? {
-            lines.first { $0.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil }
+        func last(_ pattern: String) -> String? {
+            lines.last { $0.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil }
         }
         func trimmed(_ line: String) -> String { line.count > 200 ? String(line.prefix(197)) + "…" : line }
-        if let line = first(compilePattern) { return (.compile, trimmed(line)) }
-        if let line = first(certificatePattern) { return (.certificate, trimmed(line)) }
-        if let line = first(signingPattern) { return (.signing, trimmed(line)) }
+        if let line = last(compilePattern) { return (.compile, trimmed(line)) }
+        if let line = last(certificatePattern) { return (.certificate, trimmed(line)) }
+        if let line = last(signingPattern) { return (.signing, trimmed(line)) }
         return nil
     }
 
