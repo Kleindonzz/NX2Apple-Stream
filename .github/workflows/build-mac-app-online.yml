@@ -343,7 +343,7 @@ jobs:
           # The .app is in .gitignore (it is a build product), so a fresh checkout has none: the
           # bundle is generated here. That is the point of this workflow — the previous hand-built
           # bundle is exactly what went missing from a release.
-          APP="NX2Apple.app"
+          APP="NX2Apple DEV.app"
           rm -rf "$APP"
           mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
           cp .build/release/NX2Apple "$APP/Contents/MacOS/NSPortBuilder"
@@ -388,9 +388,9 @@ jobs:
             <key>CFBundleExecutable</key><string>NSPortBuilder</string>
             <key>CFBundleIconFile</key><string>AppIcon</string>
             <key>CFBundleIconName</key><string>AppIcon</string>
-            <key>CFBundleIdentifier</key><string>org.nxnative.NSPortBuilder</string>
-            <key>CFBundleName</key><string>NX2Apple</string>
-            <key>CFBundleDisplayName</key><string>NX2Apple</string>
+            <key>CFBundleIdentifier</key><string>org.nxnative.NSPortBuilder.dev</string>
+            <key>CFBundleName</key><string>NX2Apple DEV</string>
+            <key>CFBundleDisplayName</key><string>NX2Apple DEV</string>
             <key>CFBundlePackageType</key><string>APPL</string>
             <key>CFBundleShortVersionString</key><string>$V</string>
             <key>CFBundleVersion</key><string>$V</string>
@@ -404,6 +404,8 @@ jobs:
           plutil -lint "$APP/Contents/Info.plist"
           # Ad-hoc: the app is distributed as a zip and the user right-clicks → Open once, which is
           # what the README says. A real Developer ID would need a certificate this repo has none of.
+          chmod +x "$APP/Contents/MacOS/NSPortBuilder"
+          test -x "$APP/Contents/MacOS/NSPortBuilder"
           codesign --force --deep --sign - "$APP"
           codesign -v --deep --strict "$APP"
           plutil -p "$APP/Contents/Info.plist" | grep -i version
@@ -415,17 +417,17 @@ jobs:
           set -euo pipefail
           # zstd, glslangValidator, spirv-cross and xcodegen run by their bundle paths with a PATH of /usr/bin:/bin; the Python imports
           # lz4, capstone, fontTools, zbic (system 22.0.0+ modules) and nsz, so a release without one of them fails here; no Mach-O file links into /opt/homebrew; the signature verifies.
-          tools/check_bundle.sh NX2Apple.app
-          codesign -v --deep --strict NX2Apple.app
+          tools/check_bundle.sh "NX2Apple DEV.app"
+          codesign -v --deep --strict "NX2Apple DEV.app"
           # The engine tree inside the bundle is the one the zip asset holds: same identity, the files the launcher runs by path.
-          E="NX2Apple.app/Contents/Resources/engine"
+          E="NX2Apple DEV.app/Contents/Resources/engine"
           cmp "$E/.engine-id" "$RUNNER_TEMP/engine-tree/.engine-id"
           cmp "$E/.upstream-ref" ../.upstream-ref
           test -f "$E/scripts/build_ipa_from_nsp.py" && test -f "$E/dm/tools/romfs_image.py" && test -f "$E/dm/fork_patches.txt"
           # The iPhone shell's package (DM_SHELL_PACKAGE): the project template links it and its AppIcon.icon.
-          test -f "NX2Apple.app/Contents/Resources/frontend-ios/Package.swift" && test -d "NX2Apple.app/Contents/Resources/frontend-ios/AppIcon.icon"
+          test -f "NX2Apple DEV.app/Contents/Resources/frontend-ios/Package.swift" && test -d "NX2Apple DEV.app/Contents/Resources/frontend-ios/AppIcon.icon"
           # The language files: every one is there and identical to the checkout's (check_bundle.sh also reads them as JSON).
-          diff -r l10n NX2Apple.app/Contents/Resources/l10n
+          diff -r l10n "NX2Apple DEV.app/Contents/Resources/l10n"
           test ! -e "$E/.git"
           # The engine files are the zip asset's, byte for byte, and spirv-cross matches dmsh_chain.lock, so a shader build from the bundled engine starts.
           tools/sign_engine_tree.sh --check "$E" "$RUNNER_TEMP/engine-tree"
@@ -438,8 +440,8 @@ jobs:
           KIND: ${{ steps.ver.outputs.kind }}
         run: |
           set -euo pipefail
-          APP="NX2Apple.app"
-          ditto -c -k --keepParent "$APP" NX2Apple-macOS-arm64.zip
+          APP="NX2Apple DEV.app"
+          ditto -c -k --keepParent "$APP" NX2Apple-DEV-macOS-arm64.zip
           # The same build under the two older names, for copies from before each rename: an old
           # app's updater looks for its own asset name and, inside it, its own bundle name, then
           # swaps the new app in at its own path. The bundle keeps working under any name (the
@@ -460,8 +462,8 @@ jobs:
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: NX2Apple-macOS-arm64
-          path: frontend/NX2Apple-macOS-arm64.zip
+          name: NX2Apple-DEV-macOS-arm64
+          path: frontend/NX2Apple-DEV-macOS-arm64.zip
           if-no-files-found: error
 
       # The checked text of the model, if there is one (not on a candidate and not when the notes job found nothing to use).
@@ -607,7 +609,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           python3 tools/release_manifest.py publish \
-            --engine-zip "$RUNNER_TEMP/engine-out/NX2Apple-engine.zip" --app-zip frontend/NX2Apple-macOS-arm64.zip \
+            --engine-zip "$RUNNER_TEMP/engine-out/NX2Apple-engine.zip" --app-zip frontend/NX2Apple-DEV-macOS-arm64.zip \
             --version "${{ steps.ver.outputs.version }}" --channel stable --tag "v${{ steps.ver.outputs.version }}" --upstream-date auto \
             --out "$RUNNER_TEMP/publish" --ephemeral-key
           cat "$RUNNER_TEMP/publish/latest.json"
