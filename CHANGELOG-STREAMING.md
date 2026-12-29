@@ -4,6 +4,8 @@ NX2Apple-Stream 新增串流功能的每次修复、变更都记录在这里，�
 
 ## 2026-12-29
 
+- 修复 tests #68 Host/iOS 编译失败（jielun）：MoonlightHTTP.swift:111 与 :260 的 Result<StreamingServerInfo, StreamingFailure> 要求 Failure 遵循 Error，StreamingFailure 此前只遵循 Equatable、Sendable。给 StreamingFailure 加 Error 遵循（StreamingPhase.swift 一行），全仓 Result<_, StreamingFailure> 仅此两处，构造点与 phase/transport 关联值用法不变。Linux 未 Apple 编译、未真机验证，待集成后云端重跑确认。
+
 - 修复 tests #62（run 52521486930，main 1b6bbf3）两项 UI/i18n 失败（zhou，patch 回传集成）：iOS shell 串流失败文案走 ShellUI 自有 ShellStrings 目录（新增 StreamingFailure.localizedMessage，StreamingView 改用它并补 ShellUITests 回归），不用 Mac 前端 package 内部的 L10n 表，frontend-ios 内无 L10n 引用；补齐 ios.ui.streaming* 未译键（es/it/ja/ko/pt-br/sv 共 17–19 键）与状态词 Streaming/Offline/Online 的 de/fr/es/it 翻译（stream.title、stream.sessionOffline、ios.ui.streamingTitle、ios.ui.streamingOnline），Localizable.xcstrings 由 tools/l10n_shell_catalogs.py 重新生成。LibraryFolderWatcher/LaunchAtLogin/GamepadMapping 三条单失败与本次改动无关（后两名在 1b6bbf3 基线无对应测试，前者为 FSEvents 防抖时序测试），待 CI 日志定性。Linux 本地验证 python 本地化测试与目录生成检查，无 Mac，swift test 与 iOS 编译待云端重跑，未真机验证。
 
 - CI 监控两项修复（tests #62 run 52521486930，main 1b6bbf3）：Patch queue 的 test_app_version.py READERS 白名单补登记 build-mac-app-online.yml（它与 build-mac-app.yml 同样从 frontend/Sources/NXModel/AppUpdateStore.swift 读 appVersion，方式合规，本地 3 例全过）；Tool tests 在 self-hosted macOS runner 上跳过 setup-python 用系统 python3、没有裸 python 别名，Run the test files 步的 heredoc 改 python3、子进程改 sys.executable，修 python: command not found exit 127。Tool tests 未在 self-hosted runner 验证，待集成后 CI 确认。

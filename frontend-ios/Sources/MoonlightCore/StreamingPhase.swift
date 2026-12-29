@@ -23,7 +23,7 @@ public enum StreamingPhase: Equatable, Sendable {
 
 /// Why pairing or connecting stopped. The raw value is the English sentence the page
 /// localizes through its string catalog, so a missing translation still reads as English.
-public enum StreamingFailure: Equatable, Sendable {
+public enum StreamingFailure: Equatable, Sendable, Error {
     case hostUnreachable
     case pairingRejected
     case authFailed
