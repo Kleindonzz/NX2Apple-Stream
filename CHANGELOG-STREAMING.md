@@ -4,6 +4,8 @@ NX2Apple-Stream 新增串流功能的每次修复、变更都记录在这里，�
 
 ## 2026-12-29
 
+- 官方链路确认与修正方向：官方每次构建游戏走 Route C 共用启动台链路（frontend/Sources/NXCore/ShellInstall.swift）：build_shell.sh 生成 DmShell 工程并链接 frontend-ios 的 ShellUI/ShellControllers/ShellHost，xcodebuild 用 Apple 账号团队签名，devicectl 覆盖安装（保留 Documents），再传输游戏数据。Moonlight 串流页在 ShellUI 内，因此每次构建签名重装启动台都会一起编进去，不会被覆盖；macOS 侧卡片的 iOS/tvOS 构建入口只是配合状态/检测，不替代官方链路。project-shell.yml 增加 _nvstream._tcp Bonjour 声明与 DmShellTV tvOS target（同一 ShellUI 包扩展，游戏 framework 为 iOS 构建不进 tvOS，tvOS 先串流页直达 Mac 游戏库）。
+
 - 共用 app 架构确认：原版 iOS 构建有共用 DmShell 容器 app（另有独立游戏 app 模式）；Moonlight 串流页位于 ShellUI、随共用启动台 app 一起构建安装，更新共用 app 即更新串流、容器游戏数据保留，不做每游戏一份。Apple TV 同理。GPL-3.0 影响已注明 README（中英）与本记录：内置 Moonlight 后整个 iOS/tvOS 共用启动台 app 分发受 GPL-3.0 约束。
 
 - 大屏幕模式第一版：启动台新增串流呈现（设置 → 串流可选自动/电视大屏/iOS 样式/关闭并记住；串流连接打开启动台时自动启用）。电视模式 16:9 大封面大字体焦点高亮，iOS 样式按原版 iOS 启动台横屏方图标网格；方向键/回车/Esc 与直连 Mac 的手柄方向键/A/B 导航选游戏，复用游戏库数据与启动逻辑。未做：按客户端类型自动区分电视/iPhone（主机侧暂不可见，自动=电视模式）、手柄回传导航待真机验证。

@@ -9,6 +9,7 @@ options:
   bundleIdPrefix: ${DM_BUNDLE_ID}
   deploymentTarget:
     iOS: "26.0"
+    tvOS: "26.0"
 configFiles:     # build_shell.sh: the host's header paths, defines and frameworks from dm/host/Makefile (gen_build.py)
   Release: Gen/dm.xcconfig
   Debug: Gen/dm.xcconfig
@@ -49,6 +50,7 @@ targets:
         NSLocalNetworkUsageDescription: "Finds other players on this Wi-Fi for local play."
         NSBonjourServices:
           - _http._tcp
+          - _nvstream._tcp   # Moonlight/Sunshine host discovery for the built-in streaming page
         UIBackgroundModes:
           - audio
         CFBundleURLTypes:
@@ -103,7 +105,40 @@ targets:
       SWIFT_OBJC_BRIDGING_HEADER: Shell/Shell-Bridging-Header.h
       DEBUG_INFORMATION_FORMAT: dwarf
       GCC_WARN_INHIBIT_ALL_WARNINGS: YES
+  # Apple TV launcher: same frontend-ios shell package extended to tvOS, streaming page first.
+  # Game frameworks are iOS builds and do not run on tvOS, so this target links ShellUI only.
+  DmShellTV:
+    type: application
+    platform: tvOS
+    sources:
+      - path: ${DM_SHELL_PACKAGE}/Shell/AppTV
+    dependencies:
+      - package: ShellUI
+        product: ShellUI
+    info:
+      path: Gen/Info-TV.plist
+      properties:
+        CFBundleDisplayName: ${DM_SHELL_NAME}
+        NSLocalNetworkUsageDescription: "Finds the Mac running NX2Apple streaming on this Wi-Fi."
+        NSBonjourServices:
+          - _nvstream._tcp
+        UIUserInterfaceStyle: Dark
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: ${DM_BUNDLE_ID}.tv
+      PRODUCT_NAME: DmShellTV
+      MARKETING_VERSION: ${DM_APP_VERSION}
+      CURRENT_PROJECT_VERSION: ${DM_APP_VERSION}
+      DEVELOPMENT_TEAM: ${DM_TEAM_ID}
+      CODE_SIGN_STYLE: Automatic
+      TARGETED_DEVICE_FAMILY: "3"
+      SWIFT_VERSION: "5.0"
 schemes:
+  DmShellTV:
+    build:
+      targets:
+        DmShellTV: all
+    run:
+      config: Release
   DmShell:
     build:
       targets:
