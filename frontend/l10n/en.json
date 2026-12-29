@@ -1,5 +1,13 @@
 {
   "_language": {
+  "dev.certificateFailed": "Certificate problem: %@",
+  "dev.compileFailed": "Build failed while compiling: %@",
+  "fail.certificateError.next": "Open Xcode > Settings > Accounts > Manage Certificates, renew or recreate the signing certificate, then build again.",
+  "fail.certificateError.what": "The signing certificate is expired, revoked or not trusted.",
+  "fail.compileError.next": "The key error line is shown below. Fix that error in the code, then build again. Signing was never reached.",
+  "fail.compileError.what": "The build stopped while compiling, before signing.",
+  "fail.signingError.next": "Open Xcode > Settings > Accounts and check the team, provisioning profile and entitlements, then build again.",
+  "fail.signingError.what": "Signing or provisioning failed after compilation.",
     "locales": [
       "en"
     ],

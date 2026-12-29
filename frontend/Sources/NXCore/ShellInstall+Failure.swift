@@ -29,9 +29,26 @@ extension ShellInstaller {
         let destinationUnavailable = built.output.split(whereSeparator: \.isNewline).contains {
             $0.hasPrefix("xcodebuild: error: Unable to find a destination matching the provided destination specifier:")
         }
-        let why = destinationUnavailable ? t("shell.destinationUnavailable") : built.lastError ?? fmt("msg.exitCode", built.status)
+        if destinationUnavailable {
+            let why = t("shell.destinationUnavailable")
+            end(Self.signStageID, signName, ok: false, detail: why)
+            return Outcome(ok: false, message: t("shell.destinationUnavailableNext"), step: .sign)
+        }
+        // xcodebuild compiles before it signs, so name the real category and show its key error line
+        // instead of calling every stop a signing failure.
+        if let xcode = BuildFailureClassifier.xcodeBuildFailure(in: built.output) {
+            end(Self.signStageID, signName, ok: false, detail: xcode.summary)
+            switch xcode.category {
+            case .compile:
+                return Outcome(ok: false, message: fmt("dev.compileFailed", xcode.summary), step: .sign, failure: .compileError)
+            case .certificate:
+                return Outcome(ok: false, message: fmt("dev.certificateFailed", xcode.summary), step: .sign, failure: .certificateError)
+            case .signing:
+                return Outcome(ok: false, message: fmt("dev.signFailed", xcode.summary), step: .sign, failure: .signingError)
+            }
+        }
+        let why = built.lastError ?? fmt("msg.exitCode", built.status)
         end(Self.signStageID, signName, ok: false, detail: why)
-        let message = destinationUnavailable ? t("shell.destinationUnavailableNext") : fmt("dev.signFailed", why)
-        return Outcome(ok: false, message: message, step: .sign)
+        return Outcome(ok: false, message: fmt("dev.signFailed", why), step: .sign)
     }
 }

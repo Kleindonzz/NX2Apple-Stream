@@ -21,6 +21,9 @@ package enum BuildFailureKind: String, CaseIterable {
     /// The offline Metal archive ran out of space or stopped at its own space estimate.
     case psoDiskFull
     case diskFull, teamTaken, noSigningAccount, freeAccountLimit, appIDLimit, deviceTransfer
+    /// An xcodebuild run that stopped in compilation, in codesign/provisioning, or on the certificate itself.
+    /// `lines` holds the key error line, so the card shows the real cause instead of calling every stop a signing failure.
+    case compileError, signingError, certificateError
     /// The build folder is in iCloud Drive or another cloud folder (CloudFolder.swift): the launcher stops before the build, and the
     /// codesign line of xcodebuild is the same stop for a build that got past that check.
     case cloudFolder

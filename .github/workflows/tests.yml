@@ -182,7 +182,7 @@ jobs:
           # Run independent unittest files in parallel, preserve per-file logs, and keep running after failures.
           set -o pipefail
           mkdir -p logs
-          python - <<'PY'
+          python3 - <<'PY'
           import concurrent.futures
           import glob
           import os
@@ -224,7 +224,7 @@ jobs:
               prev = env.get('PYTHONPATH', '')
               env['PYTHONPATH'] = f'{parent}{os.pathsep}{prev}' if prev else parent
               res = subprocess.run(
-                  ['python', '-m', 'unittest', '-v', path],
+                  [sys.executable, '-m', 'unittest', '-v', path],
                   env=env,
                   stdout=subprocess.PIPE,
                   stderr=subprocess.STDOUT,

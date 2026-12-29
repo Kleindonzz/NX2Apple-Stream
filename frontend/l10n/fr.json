@@ -1,5 +1,13 @@
 {
   "_language": {
+  "dev.certificateFailed": "Problème de certificat : %@",
+  "dev.compileFailed": "Échec de la compilation : %@",
+  "fail.certificateError.next": "Ouvrez Xcode > Settings > Accounts > Manage Certificates, renouvelez ou recréez le certificat de signature, puis relancez la compilation.",
+  "fail.certificateError.what": "Le certificat de signature est expiré, révoqué ou non approuvé.",
+  "fail.compileError.next": "La ligne d’erreur clé est affichée ci-dessous. Corrigez cette erreur dans le code, puis relancez la compilation. La signature n’a jamais été atteinte.",
+  "fail.compileError.what": "La compilation s’est arrêtée avant la signature.",
+  "fail.signingError.next": "Ouvrez Xcode > Settings > Accounts et vérifiez l’équipe, le profil de provisionnement et les entitlements, puis relancez la compilation.",
+  "fail.signingError.what": "La signature ou le provisionnement a échoué après la compilation.",
     "locales": [
       "fr",
       "french"
@@ -2067,7 +2075,7 @@
   "ios.ui.streamingSavedHosts": "Hôtes enregistrés",
   "ios.ui.streamingStepFind": "Trouver",
   "ios.ui.streamingStepPair": "Jumeler",
-  "ios.ui.streamingTitle": "Streaming",
+  "ios.ui.streamingTitle": "Diffusion",
   "ios.ui.streamingTryAgain": "Réessayer",
   "ios.ui.streamingTypePin": "Saisissez ce code PIN sur le Mac",
   "ios.ui.streamingUseNxstream": "Utilisez NXStream pour l'instant. Il se jumelle avec le même Mac et s'ouvre directement dans la bibliothèque du lanceur.",

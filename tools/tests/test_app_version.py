@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 LINE = re.compile(r'static let appVersion = "(\d+(?:\.\d+)+)"')
 READERS = [
     '.github/workflows/build-mac-app.yml',
+    '.github/workflows/build-mac-app-online.yml',
     '.github/workflows/sync-upstream.yml',
     'tools/try-local',
     'tools/tests/test_try_local.py',

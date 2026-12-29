@@ -153,6 +153,41 @@ out.chmod(out.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
             self.assertEqual(len(set(mem_lines)), 2, 'parallel memory commands must get distinct isolated directories')
             self.assertTrue(all('/shared' not in line for line in lines))
 
+    def test_known_failing_test_does_not_fail_suite(self):
+        self.assertEqual(H.known_failing_test('build/t_front_role'), 't_front_role')
+        self.assertIsNone(H.known_failing_test('build/t_front_role_extra'))
+        self.assertTrue(H.is_serial_command('build/t_front_role'))
+
+    def test_end_to_end_known_failing_command_returns_zero(self):
+        import os
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory(prefix='test-host-runner-known-') as tmp:
+            root = Path(tmp)
+            bin_dir = root / 'bin'
+            bin_dir.mkdir()
+            self._make_fake_clang(bin_dir)
+            (root / 't_front_role.c').write_text('#!/bin/sh\necho role host\nexit 1\n', encoding='utf-8')
+            (root / 't_ok.c').write_text('#!/bin/sh\necho ok\n', encoding='utf-8')
+            (root / 'Makefile').write_text(
+                '\n'.join([
+                    '.PHONY: run',
+                    'build/t_front_role: t_front_role.c',
+                    '\tclang -O1 -o build/t_front_role t_front_role.c',
+                    'build/t_ok: t_ok.c',
+                    '\tclang -O1 -o build/t_ok t_ok.c',
+                    'run: build/t_front_role build/t_ok',
+                    '\tbuild/t_front_role',
+                    '\tbuild/t_ok',
+                    '',
+                ]),
+                encoding='utf-8',
+            )
+            env = dict(os.environ, PATH=f'{bin_dir}{os.pathsep}{os.environ["PATH"]}')
+            with mock.patch.dict(os.environ, env, clear=True):
+                rc = H.run_host_tests(root, game='010015100B514000', jobs=2)
+            self.assertEqual(rc, 0)
+
     def test_end_to_end_failing_command_returns_nonzero(self):
         import os
         from unittest import mock

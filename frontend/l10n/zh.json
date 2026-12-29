@@ -1,5 +1,13 @@
 {
   "_language": {
+  "dev.certificateFailed": "证书问题：%@",
+  "dev.compileFailed": "编译失败：%@",
+  "fail.certificateError.next": "请打开 Xcode > 设置 > 账户 > Manage Certificates，续期或重新创建签名证书，然后再构建。",
+  "fail.certificateError.what": "签名证书已过期、被吊销或不受信任。",
+  "fail.compileError.next": "关键错误行在下方。先修好这处代码错误，再重新构建。构建还没走到签名那一步。",
+  "fail.compileError.what": "构建在编译阶段就停了，还没到签名。",
+  "fail.signingError.next": "请打开 Xcode > 设置 > 账户，检查团队、描述文件和权限配置，然后再构建。",
+  "fail.signingError.what": "编译通过了，但签名或描述文件环节失败。",
     "locales": [
       "zh",
       "chinese"
