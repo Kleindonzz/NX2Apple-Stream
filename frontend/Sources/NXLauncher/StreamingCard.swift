@@ -13,6 +13,7 @@ package struct StreamingCard: View {
     @ObservedObject var store: SunshineStore
     @EnvironmentObject var loc: Localizer
     @State private var pin = ""
+    @State private var appleTVPageOpen = false
 
     package init(store: SunshineStore) {
         self.store = store
@@ -154,8 +155,7 @@ package struct StreamingCard: View {
                     .labelsHidden()
                     .frame(width: 120)
                     Button(loc.t("stream.refresh")) { store.refreshAppleTVs() }
-                    Button(loc.t("stream.appleTVBuild")) { store.buildInstallAppleTV() }
-                        .disabled(store.busy)
+                    Button(loc.t("stream.appleTVPage")) { appleTVPageOpen = true }
                 }
             }
             if let address = store.lanAddress {
@@ -164,5 +164,8 @@ package struct StreamingCard: View {
             }
         }
         .onAppear { store.refresh() }
+        .sheet(isPresented: $appleTVPageOpen) {
+            AppleTVBuildView(store: store).environmentObject(loc)
+        }
     }
 }
