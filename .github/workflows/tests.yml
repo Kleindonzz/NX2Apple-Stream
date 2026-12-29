@@ -147,12 +147,13 @@ jobs:
         working-directory: .
         run: python3 tools/engine.py sync
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: runner.environment != 'self-hosted'
         with:
           python-version: '3.14'
           cache: pip
           cache-dependency-path: .github/workflows/tests.yml   # no requirements file: the packages are listed in the step below
       - name: Install the Python packages the tools import
-        run: python -m pip install lz4 capstone fonttools   # backports.zstd is for Python before 3.14 only
+        run: python3 -m pip install lz4 capstone fonttools   # backports.zstd is for Python before 3.14 only
       # The shader translator's tests (test_image_atomic_bounds, test_dmsh_geometry) run the committed translator on synthetic Maxwell shaders, then spirv-val and the committed spirv-cross:
       # one translation chain serves every game, so these are what checks a translator change on games its author does not own (GitHub issue #272). Compiling their MSL with
       # Metal (DMSH_TEST_METAL=1) and running it on the GPU (DMSH_TEST_GPU=1) stay local.
@@ -308,6 +309,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: runner.environment != 'self-hosted'
         with:
           python-version: '3.14'
       # tools/engine.py check: the headers are complete, no patch touches the shader chain or the generated files, and the series applies
@@ -315,12 +317,12 @@ jobs:
       # main only reports (the nightly sync opens the PR or the issue); it lists the patches that would conflict.
       - name: Patch queue check
         run: |
-          python tools/engine.py check || {
+          python3 tools/engine.py check || {
             echo "::error title=Patch queue::The series does not apply to the pin, or a patch header is incomplete. Fix: work in engine/ (python3 tools/engine.py sync), commit there, then python3 tools/engine.py export. See patches/README.md."
             exit 1
           }
       - name: Engine (tools/engine.py sync, issue #214; the tool tests read engine/)
-        run: python tools/engine.py sync
+        run: python3 tools/engine.py sync
       - name: Install ripgrep (the engine/ search test)
         run: |
           if ! command -v rg > /dev/null
@@ -379,11 +381,11 @@ jobs:
           fi
           rg --version
       - name: Install the signing tool's package (tools/release_manifest.py)
-        run: python -m pip install -r tools/requirements-release.txt
+        run: python3 -m pip install -r tools/requirements-release.txt
       - name: Patch, engine and release tool tests
-        run: python -m unittest -v tools/tests/test_patches.py tools/tests/test_engine.py tools/tests/test_verify_env_switches.py tools/tests/test_release_manifest.py tools/tests/test_release_notes.py tools/tests/test_app_version.py tools/tests/test_l10n_shell_catalogs.py tools/tests/test_launcher_texts.py tools/tests/test_githooks.py tools/tests/test_run_swift_tests_sharded.py
+        run: python3 -m unittest -v tools/tests/test_patches.py tools/tests/test_engine.py tools/tests/test_verify_env_switches.py tools/tests/test_release_manifest.py tools/tests/test_release_notes.py tools/tests/test_app_version.py tools/tests/test_l10n_shell_catalogs.py tools/tests/test_launcher_texts.py tools/tests/test_githooks.py tools/tests/test_run_swift_tests_sharded.py
       - name: Dry bump to seedds main (report only)
-        run: python tools/engine.py bump --dry --to main || true
+        run: python3 tools/engine.py bump --dry --to main || true
 
   build:
     name: Build check (Mac host, gfx tests, iOS sources)
@@ -498,15 +500,16 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: runner.environment != 'self-hosted'
         with:
           python-version: '3.14'
       # Pure Python: the Windows toolchain, IPA and shim logic with the system calls mocked; the few tests that need PySide6 skip without it
       - name: Engine (tools/engine.py sync, issue #214; some tests read engine/)
-        run: python tools/engine.py sync
+        run: python3 tools/engine.py sync
       - name: Install the Python packages the Windows build imports
-        run: "python -m pip install --only-binary=:all: lz4==4.4.5 capstone==5.0.9 unicorn==2.1.4"
+        run: "python3 -m pip install --only-binary=:all: lz4==4.4.5 capstone==5.0.9 unicorn==2.1.4"
       - name: Tests
-        run: python -m unittest discover -s frontend-qt/tests -v
+        run: python3 -m unittest discover -s frontend-qt/tests -v
 
   triage-scripts:
     name: Triage script tests (.github/scripts)
@@ -517,13 +520,14 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: runner.environment != 'self-hosted'
         with:
           python-version: '3.14'
       # Pure Python: the issue triage's log extractor and symptom matcher, and the strict validator of the model's output
       - name: Engine (tools/engine.py sync, issue #214; the symptom index tests read engine/docs)
-        run: python tools/engine.py sync
+        run: python3 tools/engine.py sync
       - name: Tests
-        run: python -m unittest discover -s .github/scripts/tests -v
+        run: python3 -m unittest discover -s .github/scripts/tests -v
 
   # host-tests, shell-package and ios-build were three jobs of 95 to 161 s each, and each waited in the xcode-27 queue. They are one job
   # now, so one slot. The steps keep their names and their logs. A failed step does not stop the next ones (if: !cancelled()),
