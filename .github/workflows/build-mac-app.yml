@@ -211,7 +211,7 @@ jobs:
         with:
           python-version: '3.14'
       - name: Install the signing tool's package
-        run: python -m pip install -r tools/requirements-release.txt
+        run: python3 -m pip install -r tools/requirements-release.txt
 
       - name: Signing key (a warning without one, a failure with a key that does not match)
         if: startsWith(github.ref, 'refs/tags/')
@@ -227,15 +227,15 @@ jobs:
             echo '::error title=Signing key::EngineManifest.publicKey is empty — generate a pair (python3 tools/release_manifest.py keygen), commit the public half and put the private half in the ENGINE_SIGNING_KEY secret'
             exit 1
           }
-          python tools/release_manifest.py check-key --pub frontend/engine-signing.pub
+          python3 tools/release_manifest.py check-key --pub frontend/engine-signing.pub
 
       - name: Engine tree (tools/engine.py tree)
         shell: bash
         run: |
           set -euo pipefail
-          python tools/engine.py sync
+          python3 tools/engine.py sync
           # The tree as it goes into the app, and its zip, byte for byte the same on every run (the SHA-256 in latest.json).
-          python tools/engine.py tree --out "$RUNNER_TEMP/engine-tree" --zip "$RUNNER_TEMP/engine-out/NX2Apple-engine.zip"
+          python3 tools/engine.py tree --out "$RUNNER_TEMP/engine-tree" --zip "$RUNNER_TEMP/engine-out/NX2Apple-engine.zip"
           du -sh "$RUNNER_TEMP/engine-tree" "$RUNNER_TEMP/engine-out/NX2Apple-engine.zip"
 
       - name: Version from the tag
@@ -315,8 +315,8 @@ jobs:
           done
           if grep -qx latest.json.sig <<< "$names"; then gh release download "$rc" -p latest.json.sig -D "$dir"; fi
           # The signature the launcher checks (required while ENGINE_SIGNING_KEY is set), then the same build, file by file.
-          python tools/release_manifest.py verify --manifest "$dir/latest.json"
-          python tools/release_manifest.py check-rc --manifest "$dir/latest.json" --version "$VERSION" --engine-zip "$dir/NX2Apple-engine.zip" \
+          python3 tools/release_manifest.py verify --manifest "$dir/latest.json"
+          python3 tools/release_manifest.py check-rc --manifest "$dir/latest.json" --version "$VERSION" --engine-zip "$dir/NX2Apple-engine.zip" \
             --app-zip "$dir/NX2Apple-macOS-arm64.zip" --built-engine-zip "$RUNNER_TEMP/engine-out/NX2Apple-engine.zip"
           rm -f "$dir/latest.json" "$dir/latest.json.sig"   # the release gets its own manifest, with its own download URL
           { echo "promote=true"; echo "tag=$rc"; echo "dir=$dir"; } >> "$GITHUB_OUTPUT"
@@ -532,12 +532,12 @@ jobs:
                 echo "::warning title=Release notes::No reviewed notes file and no checked text of the model for $GITHUB_REF_NAME (the job summary of the notes job says why), so it gets the short body."
               fi
               title=""
-              if previous=$(python tools/release_notes.py previous "$GITHUB_REF_NAME") && \
-                 python tools/release_notes.py build "$GITHUB_REF_NAME" --previous "$previous" --file "$notes_file" \
+              if previous=$(python3 tools/release_notes.py previous "$GITHUB_REF_NAME") && \
+                 python3 tools/release_notes.py build "$GITHUB_REF_NAME" --previous "$previous" --file "$notes_file" \
                    --short-body "$RUNNER_TEMP/short-notes.md" --out "$RUNNER_TEMP/release-body.md"; then
                 body="$RUNNER_TEMP/release-body.md"
                 if [ -n "$model" ]; then
-                  title=$(python .github/scripts/notes_finish.py title "$notes_file" "$GITHUB_REF_NAME")
+                  title=$(python3 .github/scripts/notes_finish.py title "$notes_file" "$GITHUB_REF_NAME")
                 fi
               else
                 echo "::warning title=Release notes::tools/release_notes.py failed, so $GITHUB_REF_NAME gets the short body. Fix the notes with: gh release edit $GITHUB_REF_NAME --notes-file <file> (RELEASING.md, Release notes)"
@@ -574,7 +574,7 @@ jobs:
           # Only its download URL (its own tag) differs. The final tag publishes the candidate's zips under its own tag.
           engine="$RUNNER_TEMP/engine-out/NX2Apple-engine.zip" app=frontend/NX2Apple-macOS-arm64.zip
           if [ "$PROMOTE" = true ]; then engine="$RC_DIR/NX2Apple-engine.zip" app="$RC_DIR/NX2Apple-macOS-arm64.zip"; fi
-          python tools/release_manifest.py publish \
+          python3 tools/release_manifest.py publish \
             --engine-zip "$engine" --app-zip "$app" \
             --version "$VERSION" --channel stable --tag "$GITHUB_REF_NAME" --upstream-date auto \
             --out "$RUNNER_TEMP/publish" --upload
@@ -616,7 +616,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          python tools/release_manifest.py publish \
+          python3 tools/release_manifest.py publish \
             --engine-zip "$RUNNER_TEMP/engine-out/NX2Apple-engine.zip" --app-zip frontend/NX2Apple-macOS-arm64.zip \
             --version "${{ steps.ver.outputs.version }}" --channel stable --tag "v${{ steps.ver.outputs.version }}" --upstream-date auto \
             --out "$RUNNER_TEMP/publish" --ephemeral-key
