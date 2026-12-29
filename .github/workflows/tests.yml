@@ -153,7 +153,7 @@ jobs:
           cache: pip
           cache-dependency-path: .github/workflows/tests.yml   # no requirements file: the packages are listed in the step below
       - name: Install the Python packages the tools import
-        run: python3 -m pip install lz4 capstone fonttools   # backports.zstd is for Python before 3.14 only
+        run: python3 -m pip install --user --break-system-packages lz4 capstone fonttools   # backports.zstd is for Python before 3.14 only
       # The shader translator's tests (test_image_atomic_bounds, test_dmsh_geometry) run the committed translator on synthetic Maxwell shaders, then spirv-val and the committed spirv-cross:
       # one translation chain serves every game, so these are what checks a translator change on games its author does not own (GitHub issue #272). Compiling their MSL with
       # Metal (DMSH_TEST_METAL=1) and running it on the GPU (DMSH_TEST_GPU=1) stay local.
@@ -381,7 +381,7 @@ jobs:
           fi
           rg --version
       - name: Install the signing tool's package (tools/release_manifest.py)
-        run: python3 -m pip install -r tools/requirements-release.txt
+        run: python3 -m pip install --user --break-system-packages -r tools/requirements-release.txt
       - name: Patch, engine and release tool tests
         run: python3 -m unittest -v tools/tests/test_patches.py tools/tests/test_engine.py tools/tests/test_verify_env_switches.py tools/tests/test_release_manifest.py tools/tests/test_release_notes.py tools/tests/test_app_version.py tools/tests/test_l10n_shell_catalogs.py tools/tests/test_launcher_texts.py tools/tests/test_githooks.py tools/tests/test_run_swift_tests_sharded.py
       - name: Dry bump to seedds main (report only)
@@ -507,7 +507,7 @@ jobs:
       - name: Engine (tools/engine.py sync, issue #214; some tests read engine/)
         run: python3 tools/engine.py sync
       - name: Install the Python packages the Windows build imports
-        run: "python3 -m pip install --only-binary=:all: lz4==4.4.5 capstone==5.0.9 unicorn==2.1.4"
+        run: "python3 -m pip install --user --break-system-packages --only-binary=:all: lz4==4.4.5 capstone==5.0.9 unicorn==2.1.4"
       - name: Tests
         run: python3 -m unittest discover -s frontend-qt/tests -v
 
@@ -648,7 +648,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p logs
-          python3 -m pip install --user --break-system-packages fonttools > /dev/null
+          python3 -m pip install --user --break-system-packages --user --break-system-packages fonttools > /dev/null
           python3 -m unittest -v tools/tests/test_shell_build.py tools/tests/test_seg_snap.py 2>&1 | tee logs/shell-build.log
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
