@@ -206,7 +206,7 @@ import NXCore
                 if entries.contains(where: { $0["name"] as? String == "NX2Apple" }) { return }
                 let entry: [String: Any] = [
                     "name": "NX2Apple",
-                    "cmd": "/usr/bin/open -a \"\(launcherPath)\"",
+                    "cmd": "/usr/bin/open -a \"\(launcherPath)\" && /usr/bin/osascript -l JavaScript -e 'ObjC.import(\"Foundation\"); $.NSDistributedNotificationCenter.defaultCenter.postNotificationNameObjectUserInfoDeliverImmediately(\"\(StreamingPresent.distributedName)\", null, null, true)'",
                     "exclude-global-prep-cmd": "false",
                     "elevated": "false",
                     "auto-detach": "true",

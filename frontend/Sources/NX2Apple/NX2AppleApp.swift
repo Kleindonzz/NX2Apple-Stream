@@ -63,6 +63,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
+        // A streaming client started the "NX2Apple" Sunshine app: come to the front full screen,
+        // and tell the launcher view to show the library, so the stream is the game library.
+        DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name(StreamingPresent.distributedName), object: nil, queue: .main) { _ in
+            NSApp.activate(ignoringOtherApps: true)
+            NotificationCenter.default.post(name: StreamingPresent.notification, object: nil)
+            if let window = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain }) {
+                window.makeKeyAndOrderFront(nil)
+                if !window.styleMask.contains(.fullScreen) { window.toggleFullScreen(nil) }
+            }
+        }
     }
 
     /// The Dock icon once the last window was closed. The app stays running on purpose (a build and its log outlive the window

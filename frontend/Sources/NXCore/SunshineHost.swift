@@ -143,6 +143,13 @@ package struct SystemSunshineHost: SunshineHosting {
     }
 }
 
+/// Posted (distributed) by the Sunshine app command when a client starts the "NX2Apple" app, so the
+/// launcher comes to the front on its library page, full screen: the stream shows the game library.
+package enum StreamingPresent {
+    package static let distributedName = "com.nx2apple.streaming.present"
+    package static let notification = Notification.Name(distributedName)
+}
+
 package enum SunshineFailure: Error, Equatable {
     case launchRefused(Int32)
 }

@@ -365,6 +365,9 @@ struct LauncherView: View {
                 BuildNotifier.shared.watch(m, library: library); runSeedCompressionStartupCheck()   // BuildNotifications.swift
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: StreamingPresent.notification)) { _ in
+            page = .library   // a streaming client opened the launcher: the stream shows the game library
+        }
         .onReceive(BuildNotifier.shared.$route) { route in   // a clicked build notification
             guard let route else { return }
             page = route.page
