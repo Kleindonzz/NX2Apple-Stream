@@ -4,6 +4,8 @@ NX2Apple-Stream 新增串流功能的每次修复、变更都记录在这里，�
 
 ## 2026-12-29
 
+- macOS 一次性 DEV 构建（jianhui 指令，分支/PR 不进 main 正式版）：线上打包产物改 NX2Apple DEV.app，CFBundleName/CFBundleDisplayName 为 NX2Apple DEV，Bundle ID 加 .dev 后缀（org.nxnative.NSPortBuilder.dev）与正式版分开，产物 NX2Apple-DEV-macOS-arm64.zip 单独 artifact、不覆盖正式版产物与更新通道；签名前 chmod +x 主可执行文件并 test -x，ad-hoc 签名后 codesign --verify --deep --strict。背景为 NX2Apple.app 在 Mac 上报 -47 无法打开。iOS/tvOS 启动台与 self-hosted 正式打包线不变。未编译未真机验证，待分支 workflow_dispatch 重编后在 Mac 确认能打开。
+
 - 脚本执行位修复与本地编译发布：frontend/tools/bundle_sunshine.sh 与 frontend/tools/check_bundle.sh 的 git mode 由 100644 改为 100755（ae9ddb7，Codespaces 终端 git update-index --chmod=+x 提交），workflow 直接调用不再 permission denied（此前靠打包前 chmod 绕过）。remove 修复（120b919）在 jianhui Mac self-hosted 本地编译验证成功：Build the NX2Apple app (macOS) #51（run 52518369165）。Release v2026.12.29-2028 发布。未真机验证项不变：内置 Sunshine 配对、连接直达游戏库、大屏焦点/手柄、真实串流画面声音（transport 仍占位落 coreUnavailable）。
 
 - 修复真机 iOS 构建 MoonlightCore 编译失败（jielun）：StreamingCore.removeHosts 用的 savedHosts.remove(atOffsets:) 是 SwiftUI 的 RangeReplaceableCollection 扩展，MoonlightCore 只 import Foundation/Network/Combine，Xcode 27.2 报 no exact matches in call to instance method 'remove'。改 IndexSet 降序手动 remove(at:) 删除，不引 SwiftUI，行为不变（多选删除、持久化、选中主机被删清选中并回 idle），补 MoonlightCoreTests 回归测试。全仓复查 remove(atOffsets:)/move(fromOffsets:) 仅此一处，ShellUI 的 onDelete 调用方不受影响。Linux 未编译未真机验证，待集成后 jianhui Mac self-hosted 编译验证。
