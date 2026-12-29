@@ -5,6 +5,10 @@
 set -uo pipefail
 APP=${1:?usage: check_bundle.sh <app> [--sign]}
 if [ -d "$APP/Contents/Resources" ]; then RES="$APP/Contents/Resources"; else RES="$APP"; fi
+# Absolute paths, so load paths otool prints (absolute, and the bundle name may contain
+# spaces, e.g. "NX2Apple DEV.app") can be compared against the bundle they live in.
+[ -d "$APP" ] && APP=$(cd "$APP" && pwd)
+[ -d "$RES" ] && RES=$(cd "$RES" && pwd)
 fail=0
 ok()  { echo "ok    $*"; }
 bad() { echo "FAIL  $*"; fail=1; }
@@ -24,11 +28,27 @@ v=$(clean "$PY" -I -c "import sys, lz4.block, capstone, fontTools, zbic, nsz; fr
     || clean "$PY" -I -c "import lz4.block, capstone, fontTools, zbic, nsz; from backports import zstd" 2>&1) && ok "python imports lz4, capstone, fontTools, zbic, nsz, zstd" || bad "python imports: $v"
 v=$(clean "$PY" -I -c "import sys; print(sys.version.split()[0], sys.prefix)" 2>&1); echo "$v" | grep -q "$RES/python" && ok "python runs from the bundle: $v" || bad "python prefix is not the bundle: $v"
 
-# load paths: only the system's (a library's or extension's own install name is not a dependency)
+# load paths: only the system's or the bundle's own (a library's or extension's own
+# install name is not a dependency). otool prints one load path per line, indented, with a
+# trailing " (compatibility version ...)" — parse the whole line, never the first field:
+# bundle paths can contain spaces ("NX2Apple DEV.app"), and splitting on whitespace
+# truncates them into phantom outside links.
+link_violations() { # Mach-O file; prints one offending load path per line
+    local f=$1 line dep
+    otool -L "$f" 2>/dev/null | tail -n +2 | while IFS= read -r line; do
+        dep=${line#"${line%%[![:space:]]*}"}
+        dep=${dep%% \(compatibility version *}
+        [ -n "$dep" ] || continue
+        case "$dep" in
+            "$f"|"$RES"/*|"$APP"/*|/usr/lib/*|/System/Library/*|@rpath/*|@loader_path/*|@executable_path/*) ;;
+            *) printf '%s\n' "$dep" ;;
+        esac
+    done
+}
 links=0
 while IFS= read -r -d '' f; do
     file -b "$f" | grep -q 'Mach-O' || continue
-    out=$(otool -L "$f" 2>/dev/null | tail -n +2 | awk '{print $1}' | grep -v -x -F "$f" | grep -v -e '^/usr/lib/' -e '^/System/Library/' -e '^@rpath/' -e '^@loader_path/' -e '^@executable_path/') || true
+    out=$(link_violations "$f")
     [ -z "$out" ] || { bad "${f#$RES/} links: $(echo "$out" | tr '\n' ' ')"; links=1; }
     min=$(otool -l "$f" 2>/dev/null | awk '/minos/{print $2; exit}')
     [ -z "$min" ] || [ "$(printf '%s\n13.0\n' "$min" | sort -V | tail -1)" = 13.0 ] || { bad "${f#$RES/} needs macOS $min (the app runs from 13.0)"; links=1; }
