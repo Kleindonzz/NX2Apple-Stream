@@ -203,7 +203,7 @@ public struct StreamingView: View {
                 .foregroundStyle(.green)
             Button(ShellStrings.text("Disconnect"), role: .destructive) { core.disconnect() }
         case .failed(let failure), .disconnected(let failure):
-            Label(ShellStrings.setting(failure.message), systemImage: "exclamationmark.triangle.fill")
+            Label(failure.localizedMessage(), systemImage: "exclamationmark.triangle.fill")
                 .foregroundStyle(.orange)
             Button(ShellStrings.text("Try again")) { core.startPairing() }
         case .coreUnavailable:

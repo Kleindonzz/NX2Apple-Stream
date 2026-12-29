@@ -4,7 +4,7 @@ NX2Apple-Stream 新增串流功能的每次修复、变更都记录在这里，�
 
 ## 2026-12-29
 
-- 修复 tests Host unit tests 被 t_front_role 拖红（kk）：该测试是 engine 上游 dm/host/tests 的任务角色检查，断言前台应用任务角色生效（'front'），CI runner 上进程保持 host 角色/优先级（'host'，priority 37→37），上游 base 同样失败（seedds/nxnative PR #4124 记录），非本仓改动引入。run_host_tests_ci.py 新增已知失败登记：t_front_role 改串行跑（角色/优先级对调度竞争敏感），仍构建、仍运行、输出照常打印、覆盖率仍 100%，失败报 warning 不拖垮套件，通过则提示移除登记；其余测试失败照常红。check_bundle.sh 链接解析修复（DEV 包名含空格截断路径误报外链）同步进 main，详见 dev 分支同日条目。本地 test_run_host_tests_ci.py 11 项全过；无 Mac，待云端 tests 重跑确认。
+- 修复 tests #62（run 52521486930，main 1b6bbf3）两项 UI/i18n 失败（zhou，patch 回传集成）：iOS shell 串流失败文案走 ShellUI 自有 ShellStrings 目录（新增 StreamingFailure.localizedMessage，StreamingView 改用它并补 ShellUITests 回归），不用 Mac 前端 package 内部的 L10n 表，frontend-ios 内无 L10n 引用；补齐 ios.ui.streaming* 未译键（es/it/ja/ko/pt-br/sv 共 17–19 键）与状态词 Streaming/Offline/Online 的 de/fr/es/it 翻译（stream.title、stream.sessionOffline、ios.ui.streamingTitle、ios.ui.streamingOnline），Localizable.xcstrings 由 tools/l10n_shell_catalogs.py 重新生成。LibraryFolderWatcher/LaunchAtLogin/GamepadMapping 三条单失败与本次改动无关（后两名在 1b6bbf3 基线无对应测试，前者为 FSEvents 防抖时序测试），待 CI 日志定性。Linux 本地验证 python 本地化测试与目录生成检查，无 Mac，swift test 与 iOS 编译待云端重跑，未真机验证。
 
 - CI 监控两项修复（tests #62 run 52521486930，main 1b6bbf3）：Patch queue 的 test_app_version.py READERS 白名单补登记 build-mac-app-online.yml（它与 build-mac-app.yml 同样从 frontend/Sources/NXModel/AppUpdateStore.swift 读 appVersion，方式合规，本地 3 例全过）；Tool tests 在 self-hosted macOS runner 上跳过 setup-python 用系统 python3、没有裸 python 别名，Run the test files 步的 heredoc 改 python3、子进程改 sys.executable，修 python: command not found exit 127。Tool tests 未在 self-hosted runner 验证，待集成后 CI 确认。
 

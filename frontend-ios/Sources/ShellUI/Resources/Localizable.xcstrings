@@ -5714,7 +5714,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Back to hosts"
+            "value": "Volver a los hosts"
           }
         },
         "fr": {
@@ -5726,31 +5726,31 @@
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Back to hosts"
+            "value": "Torna agli host"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Back to hosts"
+            "value": "ホスト一覧に戻る"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Back to hosts"
+            "value": "호스트 목록으로 돌아가기"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Back to hosts"
+            "value": "Voltar aos hosts"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Back to hosts"
+            "value": "Tillbaka till värdar"
           }
         },
         "zh-Hans": {
@@ -21202,7 +21202,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leave the Mac library?"
+            "value": "¿Salir de la biblioteca del Mac?"
           }
         },
         "fr": {
@@ -21214,31 +21214,31 @@
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leave the Mac library?"
+            "value": "Uscire dalla libreria del Mac?"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leave the Mac library?"
+            "value": "Mac のライブラリを離れますか？"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leave the Mac library?"
+            "value": "Mac 라이브러리에서 나가시겠습니까?"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leave the Mac library?"
+            "value": "Sair da biblioteca do Mac?"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leave the Mac library?"
+            "value": "Lämna Mac-biblioteket?"
           }
         },
         "zh-Hans": {
@@ -23762,7 +23762,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Moonlight license"
+            "value": "Licencia de Moonlight"
           }
         },
         "fr": {
@@ -23774,31 +23774,31 @@
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Moonlight license"
+            "value": "Licenza Moonlight"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Moonlight license"
+            "value": "Moonlight ライセンス"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Moonlight license"
+            "value": "Moonlight 라이선스"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Moonlight license"
+            "value": "Licença do Moonlight"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Moonlight license"
+            "value": "Moonlight-licens"
           }
         },
         "zh-Hans": {
@@ -27334,7 +27334,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Online"
+            "value": "Erreichbar"
           }
         },
         "en": {
@@ -27358,7 +27358,7 @@
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Online"
+            "value": "In linea"
           }
         },
         "ja": {
@@ -27376,13 +27376,13 @@
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Online"
+            "value": "Online agora"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Online"
+            "value": "Tillgänglig"
           }
         },
         "zh-Hans": {
@@ -28178,7 +28178,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Paired"
+            "value": "Emparejado"
           }
         },
         "fr": {
@@ -28190,31 +28190,31 @@
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Paired"
+            "value": "Abbinato"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Paired"
+            "value": "ペアリング済み"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Paired"
+            "value": "페어링됨"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Paired"
+            "value": "Pareado"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Paired"
+            "value": "Parkopplad"
           }
         },
         "zh-Hans": {
@@ -28242,7 +28242,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pairing is not available in this build yet."
+            "value": "El emparejamiento aún no está disponible en esta versión."
           }
         },
         "fr": {
@@ -28254,31 +28254,31 @@
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pairing is not available in this build yet."
+            "value": "L'abbinamento non è ancora disponibile in questa versione."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pairing is not available in this build yet."
+            "value": "このビルドではまだペアリングを利用できません。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pairing is not available in this build yet."
+            "value": "이 빌드에서는 아직 페어링을 사용할 수 없습니다."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pairing is not available in this build yet."
+            "value": "O pareamento ainda não está disponível nesta versão."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pairing is not available in this build yet."
+            "value": "Parkoppling är inte tillgänglig i den här versionen ännu."
           }
         },
         "zh-Hans": {
@@ -28370,7 +28370,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pairing timed out before the Mac accepted the PIN."
+            "value": "El emparejamiento caducó antes de que el Mac aceptara el PIN."
           }
         },
         "fr": {
@@ -28382,31 +28382,31 @@
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pairing timed out before the Mac accepted the PIN."
+            "value": "L'abbinamento è scaduto prima che il Mac accettasse il PIN."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pairing timed out before the Mac accepted the PIN."
+            "value": "Mac が PIN を受け付ける前にペアリングがタイムアウトしました。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pairing timed out before the Mac accepted the PIN."
+            "value": "Mac이 PIN을 수락하기 전에 페어링 시간이 초과되었습니다."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pairing timed out before the Mac accepted the PIN."
+            "value": "O pareamento expirou antes que o Mac aceitasse o PIN."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pairing timed out before the Mac accepted the PIN."
+            "value": "Parkopplingen tog för lång tid innan Macen accepterade PIN-koden."
           }
         },
         "zh-Hans": {
@@ -31250,7 +31250,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reconnect"
+            "value": "Reconectar"
           }
         },
         "fr": {
@@ -31262,31 +31262,31 @@
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reconnect"
+            "value": "Riconnetti"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reconnect"
+            "value": "再接続"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reconnect"
+            "value": "다시 연결"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reconnect"
+            "value": "Reconectar"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reconnect"
+            "value": "Återanslut"
           }
         },
         "zh-Hans": {
@@ -38150,7 +38150,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Streaming"
+            "value": "Streamen"
           }
         },
         "en": {
@@ -38162,19 +38162,19 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Streaming"
+            "value": "Transmisión"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Streaming"
+            "value": "Diffusion"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Streaming"
+            "value": "Trasmissione"
           }
         },
         "ja": {
@@ -38192,13 +38192,13 @@
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Streaming"
+            "value": "Transmissão"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Streaming"
+            "value": "Strömning"
           }
         },
         "zh-Hans": {
@@ -40018,7 +40018,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "The Mac did not accept the PIN. Try again and type the new PIN on the Mac."
+            "value": "El Mac no aceptó el PIN. Inténtalo de nuevo e introduce el nuevo PIN en el Mac."
           }
         },
         "fr": {
@@ -40030,31 +40030,31 @@
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "The Mac did not accept the PIN. Try again and type the new PIN on the Mac."
+            "value": "Il Mac non ha accettato il PIN. Riprova e inserisci il nuovo PIN sul Mac."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "The Mac did not accept the PIN. Try again and type the new PIN on the Mac."
+            "value": "Mac が PIN を受け付けませんでした。もう一度試して、新しい PIN を Mac に入力してください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "The Mac did not accept the PIN. Try again and type the new PIN on the Mac."
+            "value": "Mac이 PIN을 수락하지 않았습니다. 다시 시도하고 새 PIN을 Mac에 입력하세요."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "The Mac did not accept the PIN. Try again and type the new PIN on the Mac."
+            "value": "O Mac não aceitou o PIN. Tente de novo e digite o novo PIN no Mac."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "The Mac did not accept the PIN. Try again and type the new PIN on the Mac."
+            "value": "Macen accepterade inte PIN-koden. Försök igen och skriv den nya PIN-koden på Macen."
           }
         },
         "zh-Hans": {
@@ -40082,7 +40082,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "The Mac did not answer. Check that streaming is on and both devices share the same network."
+            "value": "El Mac no respondió. Comprueba que la transmisión esté activada y que ambos dispositivos estén en la misma red."
           }
         },
         "fr": {
@@ -40094,31 +40094,31 @@
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "The Mac did not answer. Check that streaming is on and both devices share the same network."
+            "value": "Il Mac non ha risposto. Controlla che lo streaming sia attivo e che entrambi i dispositivi siano sulla stessa rete."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "The Mac did not answer. Check that streaming is on and both devices share the same network."
+            "value": "Mac が応答しませんでした。ストリーミングがオンで、両方のデバイスが同じネットワークにあるか確認してください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "The Mac did not answer. Check that streaming is on and both devices share the same network."
+            "value": "Mac이 응답하지 않았습니다. 스트리밍이 켜져 있고 두 기기가 같은 네트워크에 있는지 확인하세요."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "The Mac did not answer. Check that streaming is on and both devices share the same network."
+            "value": "O Mac não respondeu. Verifique se o streaming está ligado e se os dois dispositivos estão na mesma rede."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "The Mac did not answer. Check that streaming is on and both devices share the same network."
+            "value": "Macen svarade inte. Kontrollera att strömning är på och att båda enheterna är på samma nätverk."
           }
         },
         "zh-Hans": {
@@ -40146,7 +40146,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "The Mac has no streaming credentials yet. Open streaming settings on the Mac first."
+            "value": "El Mac aún no tiene credenciales de transmisión. Abre primero los ajustes de transmisión en el Mac."
           }
         },
         "fr": {
@@ -40158,31 +40158,31 @@
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "The Mac has no streaming credentials yet. Open streaming settings on the Mac first."
+            "value": "Il Mac non ha ancora credenziali di streaming. Apri prima le impostazioni di streaming sul Mac."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "The Mac has no streaming credentials yet. Open streaming settings on the Mac first."
+            "value": "Mac にはまだストリーミング認証情報がありません。まず Mac でストリーミング設定を開いてください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "The Mac has no streaming credentials yet. Open streaming settings on the Mac first."
+            "value": "Mac에 아직 스트리밍 자격 증명이 없습니다. 먼저 Mac에서 스트리밍 설정을 여세요."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "The Mac has no streaming credentials yet. Open streaming settings on the Mac first."
+            "value": "O Mac ainda não tem credenciais de streaming. Abra primeiro os ajustes de streaming no Mac."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "The Mac has no streaming credentials yet. Open streaming settings on the Mac first."
+            "value": "Macen har inga strömningsuppgifter ännu. Öppna strömningsinställningarna på Macen först."
           }
         },
         "zh-Hans": {
@@ -40210,7 +40210,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "The Mac launcher app was not found on the host, so the library cannot open."
+            "value": "No se encontró la app del launcher del Mac en el host, así que la biblioteca no puede abrirse."
           }
         },
         "fr": {
@@ -40222,31 +40222,31 @@
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "The Mac launcher app was not found on the host, so the library cannot open."
+            "value": "L'app launcher del Mac non è stata trovata sull'host, quindi la libreria non può aprirsi."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "The Mac launcher app was not found on the host, so the library cannot open."
+            "value": "ホストで Mac ランチャーアプリが見つからなかったため、ライブラリを開けません。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "The Mac launcher app was not found on the host, so the library cannot open."
+            "value": "호스트에서 Mac 런처 앱을 찾을 수 없어 라이브러리를 열 수 없습니다."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "The Mac launcher app was not found on the host, so the library cannot open."
+            "value": "O app do launcher do Mac não foi encontrado no host, então a biblioteca não pode abrir."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "The Mac launcher app was not found on the host, so the library cannot open."
+            "value": "Mac-startarens app hittades inte på värden, så biblioteket kan inte öppnas."
           }
         },
         "zh-Hans": {
@@ -40274,7 +40274,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "The Mac refused the pairing credentials. Check streaming settings on the Mac and try again."
+            "value": "El Mac rechazó las credenciales de emparejamiento. Revisa los ajustes de transmisión en el Mac e inténtalo de nuevo."
           }
         },
         "fr": {
@@ -40286,31 +40286,31 @@
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "The Mac refused the pairing credentials. Check streaming settings on the Mac and try again."
+            "value": "Il Mac ha rifiutato le credenziali di abbinamento. Controlla le impostazioni di streaming sul Mac e riprova."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "The Mac refused the pairing credentials. Check streaming settings on the Mac and try again."
+            "value": "Mac がペアリング認証情報を拒否しました。Mac のストリーミング設定を確認して、もう一度お試しください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "The Mac refused the pairing credentials. Check streaming settings on the Mac and try again."
+            "value": "Mac이 페어링 자격 증명을 거부했습니다. Mac의 스트리밍 설정을 확인하고 다시 시도하세요."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "The Mac refused the pairing credentials. Check streaming settings on the Mac and try again."
+            "value": "O Mac recusou as credenciais de pareamento. Verifique os ajustes de streaming no Mac e tente de novo."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "The Mac refused the pairing credentials. Check streaming settings on the Mac and try again."
+            "value": "Macen avvisade parkopplingsuppgifterna. Kontrollera strömningsinställningarna på Macen och försök igen."
           }
         },
         "zh-Hans": {
@@ -40402,7 +40402,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "The NX2Apple app was not found on the Mac. Pick an app from the host list."
+            "value": "No se encontró la app NX2Apple en el Mac. Elige una app de la lista de hosts."
           }
         },
         "fr": {
@@ -40414,31 +40414,31 @@
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "The NX2Apple app was not found on the Mac. Pick an app from the host list."
+            "value": "L'app NX2Apple non è stata trovata sul Mac. Scegli un'app dall'elenco degli host."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "The NX2Apple app was not found on the Mac. Pick an app from the host list."
+            "value": "Mac で NX2Apple アプリが見つかりませんでした。ホスト一覧からアプリを選んでください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "The NX2Apple app was not found on the Mac. Pick an app from the host list."
+            "value": "Mac에서 NX2Apple 앱을 찾을 수 없습니다. 호스트 목록에서 앱을 선택하세요."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "The NX2Apple app was not found on the Mac. Pick an app from the host list."
+            "value": "O app NX2Apple não foi encontrado no Mac. Escolha um app na lista de hosts."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "The NX2Apple app was not found on the Mac. Pick an app from the host list."
+            "value": "NX2Apple-appen hittades inte på Macen. Välj en app i värdlistan."
           }
         },
         "zh-Hans": {
@@ -40978,7 +40978,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "The stream disconnected."
+            "value": "La transmisión se desconectó."
           }
         },
         "fr": {
@@ -40990,31 +40990,31 @@
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "The stream disconnected."
+            "value": "Lo stream si è disconnesso."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "The stream disconnected."
+            "value": "ストリームが切断されました。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "The stream disconnected."
+            "value": "스트림 연결이 끊어졌습니다."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "The stream disconnected."
+            "value": "O stream foi desconectado."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "The stream disconnected."
+            "value": "Strömmen kopplades från."
           }
         },
         "zh-Hans": {
@@ -41042,7 +41042,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "The stream will stop. Your saved hosts stay on this device."
+            "value": "La transmisión se detendrá. Tus hosts guardados permanecerán en este dispositivo."
           }
         },
         "fr": {
@@ -41054,31 +41054,31 @@
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "The stream will stop. Your saved hosts stay on this device."
+            "value": "Lo stream si interromperà. I tuoi host salvati resteranno su questo dispositivo."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "The stream will stop. Your saved hosts stay on this device."
+            "value": "ストリームは停止します。保存したホストはこのデバイスに残ります。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "The stream will stop. Your saved hosts stay on this device."
+            "value": "스트림이 중지됩니다. 저장한 호스트는 이 기기에 그대로 남아 있습니다."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "The stream will stop. Your saved hosts stay on this device."
+            "value": "O stream vai parar. Seus hosts salvos continuam neste dispositivo."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "The stream will stop. Your saved hosts stay on this device."
+            "value": "Strömmen stoppas. Dina sparade värdar finns kvar på den här enheten."
           }
         },
         "zh-Hans": {
@@ -44306,7 +44306,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Video decoding is not available in this build yet."
+            "value": "La decodificación de vídeo aún no está disponible en esta versión."
           }
         },
         "fr": {
@@ -44318,31 +44318,31 @@
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Video decoding is not available in this build yet."
+            "value": "La decodifica video non è ancora disponibile in questa versione."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Video decoding is not available in this build yet."
+            "value": "このビルドではまだビデオデコードを利用できません。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Video decoding is not available in this build yet."
+            "value": "이 빌드에서는 아직 비디오 디코딩을 사용할 수 없습니다."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Video decoding is not available in this build yet."
+            "value": "A decodificação de vídeo ainda não está disponível nesta versão."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Video decoding is not available in this build yet."
+            "value": "Videoavkodning är inte tillgänglig i den här versionen ännu."
           }
         },
         "zh-Hans": {
@@ -44882,7 +44882,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "You left the Mac library. Your saved hosts are still here."
+            "value": "Saliste de la biblioteca del Mac. Tus hosts guardados siguen aquí."
           }
         },
         "fr": {
@@ -44894,31 +44894,31 @@
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "You left the Mac library. Your saved hosts are still here."
+            "value": "Hai lasciato la libreria del Mac. I tuoi host salvati sono ancora qui."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "You left the Mac library. Your saved hosts are still here."
+            "value": "Mac のライブラリを離れました。保存したホストはここに残っています。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "You left the Mac library. Your saved hosts are still here."
+            "value": "Mac 라이브러리에서 나갔습니다. 저장한 호스트는 여기에 그대로 있습니다."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "You left the Mac library. Your saved hosts are still here."
+            "value": "Você saiu da biblioteca do Mac. Seus hosts salvos continuam aqui."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "You left the Mac library. Your saved hosts are still here."
+            "value": "Du lämnade Mac-biblioteket. Dina sparade värdar finns kvar här."
           }
         },
         "zh-Hans": {
