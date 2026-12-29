@@ -3,12 +3,16 @@ import NXCore
 import NXModel
 
 /// Settings, General, "Streaming": Sunshine on this Mac for the NXStream client on the phone or TV.
-/// The card shows whether Sunshine is installed and running, starts and stops it, opens its pairing page,
-/// and shows this Mac's LAN address for adding the host by hand. When Sunshine is missing it says so and
-/// points at the download instead of offering buttons that cannot work.
+/// The card shows whether Sunshine is installed and running, starts and stops it, pairs a client by
+/// the PIN it shows (posted to Sunshine's local API by the store, no web page needed), and shows this
+/// Mac's LAN address for adding the host by hand. The bundled Sunshine needs no web account; an
+/// external install asks for its Sunshine web username and password once and remembers them.
+/// When Sunshine is missing it says so and points at the download instead of offering buttons that
+/// cannot work.
 package struct StreamingCard: View {
     @ObservedObject var store: SunshineStore
     @EnvironmentObject var loc: Localizer
+    @State private var pin = ""
 
     package init(store: SunshineStore) {
         self.store = store
@@ -27,6 +31,22 @@ package struct StreamingCard: View {
         case .missing: return LauncherPalette.building
         case .stopped: return LauncherPalette.unbuilt
         case .running: return LauncherPalette.ready
+        }
+    }
+
+    private var pinValid: Bool {
+        pin.count == 4 && pin.allSatisfy(\.isNumber)
+    }
+
+    private var pairResultText: String? {
+        switch store.pairOutcome {
+        case .idle: return nil
+        case .working: return loc.t("stream.pairWorking")
+        case .paired: return loc.t("stream.pairSuccess")
+        case .pinRejected: return loc.t("stream.pairFailedPin")
+        case .authFailed: return loc.t("stream.pairFailedAuth")
+        case .credentialsMissing: return loc.t("stream.pairFailedCredentials")
+        case .unreachable: return loc.t("stream.pairFailedUnreachable")
         }
     }
 
@@ -59,6 +79,39 @@ package struct StreamingCard: View {
                         .padTarget("set.streamStart", scope: "main", enabled: !store.busy) { store.start() }
                 }
             case .running:
+                if !store.bundled {
+                    CardDivider()
+                    CardRow(loc.t("stream.username"), detail: loc.t("stream.credentialsHint")) {
+                        TextField(loc.t("stream.username"), text: $store.username)
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: 180)
+                            .disableAutocorrection(true)
+                    }
+                    CardDivider()
+                    CardRow(loc.t("stream.password"), detail: "") {
+                        SecureField(loc.t("stream.password"), text: $store.password)
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: 180)
+                    }
+                }
+                CardDivider()
+                CardRow(loc.t("stream.pin"), detail: loc.t("stream.pinHint")) {
+                    HStack(spacing: 8) {
+                        TextField("0000", text: $pin)
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: 80)
+                            .disableAutocorrection(true)
+                            .onSubmit { if pinValid { store.pair(pin: pin) } }
+                        Button(loc.t("stream.pair")) { store.pair(pin: pin) }
+                            .disabled(store.busy || !pinValid)
+                            .padTarget("set.streamPair", scope: "main",
+                                       enabled: !store.busy && pinValid) { store.pair(pin: pin) }
+                    }
+                }
+                if let pairResultText {
+                    CardDivider()
+                    CardRow(loc.t("stream.pairResult"), detail: pairResultText) { EmptyView() }
+                }
                 CardDivider()
                 CardRow(loc.t("stream.pairing"), detail: loc.t("stream.pairingHint")) {
                     Button(loc.t("stream.pairingButton")) { store.openPairing() }

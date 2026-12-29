@@ -4,6 +4,9 @@ NX2Apple-Stream 新增串流功能的每次修复、变更都记录在这里，�
 
 ## 2026-12-29
 
+- 完全内置串流（jianhui 要求）：Sunshine 打包进 app（新增 frontend/tools/bundle_sunshine.sh，构建时下载官方 Sunshine v2026.914.233613 macOS arm64 dmg、校验 sha256、提取 Sunshine.app 到 Contents/Resources 并附 GPL-3.0 LICENSE，保留 Sunshine 官方签名；由每次组装必跑的 nxbuild.py fetch 调用，避开 bundle_tools 缓存跳过；check_bundle.sh 增加 Sunshine 校验）。配对码内置到设置：串流卡片新增 4 位 PIN 输入+配对按钮，POST https://127.0.0.1:47990/api/pin（Basic auth、自签名证书仅放行 loopback）；内置 Sunshine 由启动台自动托管凭据（Keychain 存储、首次配对停→sunshine --creds 设随机密码→重启），外部 Sunshine 用卡片填写的网页账号（存 Keychain，不覆盖用户账号）；配对结果在卡片内显示。新增 13 个 stream.* 本地化键（中英德法已译，其余英文）。
+- 同步上游 LNPANDY/NX2Apple：e32fd69..09957295b（v1.5.8，4 个提交，2026-12-28），23 个文件，无串流文件冲突（4cf30f9）。
+
 - 发布 Release [v2026.12.29-1346](https://github.com/Kleindonzz/NX2Apple-Stream/releases/tag/v2026.12.29-1346)：附件 NX2Apple-macOS-arm64.zip（189 MB，ad-hoc 签名），取自「Build the NX2Apple app (macOS)」#6（main 13fdf37）artifact；串流真机验证待进行。新增手动 workflow `publish-mac-release.yml`，从指定 build run 的 artifact 取 app zip 建 Release（浏览器无法解 artifact 内层 zip，改走 runner 发布）。
 - 修復 Streaming Tests 全量測試 26 個失敗：23 個 stream.* 串流字串補德文、法文翻譯（stream.status 為 Sunshine 專名，加入德/法未翻譯允許清單）；新 View StreamingCard 納入 gallery coverage（settings scene），COVERAGE.md 更新為 246 of 256。
 - 合并 Dependabot PR #1：内置 Python 依赖 pycryptodome 4.7.0 → 4.8.0（仅 requirements.txt 版本与哈希）。

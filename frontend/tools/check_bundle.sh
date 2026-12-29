@@ -56,6 +56,15 @@ if [ -d "$APP/Contents" ]; then
     if [ "$(sw_vers -productVersion | cut -d. -f1)" -ge 26 ] 2>/dev/null; then
         v=$(clean "$N/nxb" version 2>&1) && ok "nxbuild/nxb runs: $v" || bad "nxbuild/nxb version: $v"
     fi
+    # Sunshine, the bundled streaming host: present in release bundles (bundle_sunshine.sh), with its
+    # GPL license and its own signature intact. A local bundle without it only notes the absence.
+    if [ -d "$RES/Sunshine.app" ]; then
+        [ -x "$RES/Sunshine.app/Contents/MacOS/Sunshine" ] && ok "Sunshine.app is in the bundle" || bad "Sunshine.app has no executable"
+        codesign -v "$RES/Sunshine.app" 2>/dev/null && ok "Sunshine.app signature verifies" || bad "Sunshine.app signature does not verify"
+        grep -q 'GNU GENERAL PUBLIC LICENSE' "$RES/Sunshine-LICENSE.txt" 2>/dev/null && ok "Sunshine-LICENSE.txt is in the bundle" || bad "Sunshine-LICENSE.txt is missing or not the GPL text"
+    else
+        echo "note  no bundled Sunshine.app in this bundle (streaming uses an external install)"
+    fi
     for k in CFBundleIconName CFBundleIconFile; do
         v=$(/usr/libexec/PlistBuddy -c "Print :$k" "$APP/Contents/Info.plist" 2>&1)
         [ "$v" = AppIcon ] && ok "Info.plist $k = $v" || bad "Info.plist $k is '$v', not AppIcon"

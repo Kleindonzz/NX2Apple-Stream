@@ -3,10 +3,12 @@ import Darwin
 
 // LAN streaming host management (NXStream): the launcher does not stream by itself. It starts and stops Sunshine
 // (https://github.com/LizardByte/Sunshine) as a separate app, so the streaming core stays Sunshine's and the
-// Moonlight-protocol client on the phone/TV (NXStream) pairs with it. Nothing of Sunshine is bundled or linked:
-// the binary is the user's own install, found in the usual places, or one a future release drops into the
-// launcher bundle's Resources. Desktop streaming works with Sunshine's own default app list; a per-game list
-// (`SunshineApps`) is prepared here but not wired up yet.
+// Moonlight-protocol client on the phone/TV (NXStream) pairs with it. Releases bundle Sunshine.app in the
+// launcher's Resources (frontend/tools/bundle_sunshine.sh, pinned and checksummed, GPL-3.0 license alongside),
+// and a bundled copy wins over the user's own install in Applications. Pairing happens in Settings: the
+// launcher posts the client's PIN to Sunshine's local API, with credentials it manages itself for the bundled
+// copy (SunshineCredentials) or the user's own web account for an external install. Desktop streaming works
+// with Sunshine's own default app list; a per-game list (`SunshineApps`) is prepared here but not wired up yet.
 
 /// Where Sunshine stands, as the Settings card shows it.
 package enum SunshineState: Equatable, Sendable {
@@ -36,11 +38,17 @@ package protocol SunshineHosting: Sendable {
     func stop()
     /// This Mac's LAN IPv4 address, for adding the host by hand in the client. Nil when offline.
     func lanAddress() -> String?
+    /// Whether this Sunshine.app is the one bundled in the launcher's Resources. Only then may the
+    /// launcher set its web credentials itself; an external install keeps the user's own account.
+    func isBundled(path: String) -> Bool
+    /// Sets Sunshine's web username and password (`sunshine --creds`). Sunshine must not be running:
+    /// it reads its credentials at start. False when the command fails.
+    func setCredentials(path: String, username: String, password: String) -> Bool
 }
 
 package struct SystemSunshineHost: SunshineHosting {
-    /// `Contents/Resources` of the launcher bundle: the reserved place for a bundled Sunshine.app.
-    /// The binary is not committed to the repository; a release that ships one puts it there.
+    /// `Contents/Resources` of the launcher bundle, where releases put the bundled Sunshine.app.
+    /// The binary is not committed to the repository; bundle_sunshine.sh fetches it at build time.
     let bundleResources: String?
     let home: String
 
@@ -77,6 +85,15 @@ package struct SystemSunshineHost: SunshineHosting {
 
     package func lanAddress() -> String? {
         Self.pickLANAddress(from: Self.ipv4Interfaces())
+    }
+
+    package func isBundled(path: String) -> Bool {
+        guard let bundleResources else { return false }
+        return path.hasPrefix(bundleResources + "/")
+    }
+
+    package func setCredentials(path: String, username: String, password: String) -> Bool {
+        run(path + "/Contents/MacOS/Sunshine", ["--creds", username, password]) == 0
     }
 
     private func run(_ tool: String, _ arguments: [String]) -> Int32 {

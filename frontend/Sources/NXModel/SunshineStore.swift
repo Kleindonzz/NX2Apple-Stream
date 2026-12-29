@@ -4,26 +4,58 @@ import NXCore
 
 /// Settings, General, "Streaming": Sunshine on this Mac, started and stopped from the launcher, so the
 /// NXStream client on the phone or TV can pair with it and show this Mac (and the game running on it).
+/// Pairing is built in: the card takes the PIN the client shows and posts it to Sunshine's local API.
+/// For the bundled Sunshine the launcher manages the web credentials itself (generated once, kept in
+/// the Keychain, set with `sunshine --creds` while Sunshine is stopped), so the user never sees a web
+/// page or a password. For an external install the user's own Sunshine web account is typed once in
+/// the card and remembered in the Keychain; the launcher never overwrites it.
 /// The store owns the state the card shows. The process work is `SunshineHosting` in NXCore, and opening
 /// the pairing page reaches the store as a closure, because that is AppKit's.
 @MainActor package final class SunshineStore: ObservableObject {
-    /// Sunshine's own web UI, where the client's pairing PIN is typed.
+    /// Sunshine's own web UI, kept as a fallback next to the built-in pairing.
     package static let pairingURL = URL(string: "https://localhost:47990")!
     /// Where the macOS build comes from when Sunshine is not installed yet.
     package static let downloadURL = URL(string: "https://github.com/LizardByte/Sunshine/releases")!
+    /// The local API the PIN is posted to. Loopback only, never the LAN address.
+    package static let pinAPIURL = URL(string: "https://127.0.0.1:47990/api/pin")!
+
+    /// How the last pairing attempt ended, as the card shows it.
+    package enum PairOutcome: Equatable, Sendable {
+        case idle
+        case working
+        case paired
+        case pinRejected        // Sunshine answered but refused the PIN (wrong or expired)
+        case authFailed         // the web credentials were refused
+        case credentialsMissing // external install and no web account typed yet
+        case unreachable        // Sunshine's API did not answer
+    }
 
     @Published package private(set) var state: SunshineState = .missing
     @Published package private(set) var lanAddress: String?
     @Published package private(set) var busy = false
     /// The last start that LaunchServices refused, shown on the card instead of pretending it worked.
     @Published package private(set) var startFailed = false
+    /// Whether the Sunshine that would run is the bundled copy (managed credentials, no web account).
+    @Published package private(set) var bundled = false
+    @Published package private(set) var pairOutcome: PairOutcome = .idle
+    /// The external install's web account, typed in the card and kept in the Keychain.
+    @Published package var username = ""
+    @Published package var password = ""
 
     private let host: SunshineHosting
+    private let credentials: SunshineCredentialStoring
     private let openURL: (URL) -> Void
 
-    package init(host: SunshineHosting = SystemSunshineHost(), openURL: @escaping (URL) -> Void) {
+    package init(host: SunshineHosting = SystemSunshineHost(),
+                 credentials: SunshineCredentialStoring = KeychainSunshineCredentials(),
+                 openURL: @escaping (URL) -> Void) {
         self.host = host
+        self.credentials = credentials
         self.openURL = openURL
+        if let saved = credentials.load(), !saved.managed {
+            username = saved.username
+            password = saved.password
+        }
     }
 
     /// Reads the install, the process and the address again. The card calls it when it appears, and the
@@ -63,6 +95,91 @@ import NXCore
         }
     }
 
+    /// Pairs the client that shows `pin`. Sunshine must be running (the card offers pairing only then).
+    /// With the bundled Sunshine and no managed credentials yet, this first stops Sunshine, generates
+    /// credentials, sets them, starts Sunshine again and waits for its API, then posts the PIN.
+    package func pair(pin: String) {
+        let pin = pin.trimmingCharacters(in: .whitespaces)
+        guard !busy, let path = state.path, state.isRunning,
+              pin.count == 4, pin.allSatisfy(\.isNumber) else { return }
+        busy = true
+        pairOutcome = .working
+        let host = host
+        let credentials = credentials
+        let typed = (username.trimmingCharacters(in: .whitespaces), password)
+        Task {
+            pairOutcome = await Self.performPair(pin: pin, path: path, host: host,
+                                                 credentials: credentials, typed: typed)
+            await refresh().value
+            busy = false
+        }
+    }
+
+    private static func performPair(pin: String, path: String, host: SunshineHosting,
+                                    credentials: SunshineCredentialStoring,
+                                    typed: (String, String)) async -> PairOutcome {
+        let saved = credentials.load()
+        let creds: SunshineCredentials
+        if host.isBundled(path: path) {
+            if let saved, saved.managed {
+                creds = saved
+            } else {
+                // First pairing with the bundled Sunshine: take over its web credentials. Sunshine
+                // reads them at start, so stop it, set them, and start it again.
+                let generated = SunshineCredentials(username: "nxstream",
+                                                    password: sunshineManagedPassword(), managed: true)
+                let set = await Task.detached { () -> Bool in
+                    host.stop()
+                    return host.setCredentials(path: path, username: generated.username,
+                                               password: generated.password)
+                }.value
+                guard set else { return .unreachable }
+                credentials.save(generated)
+                creds = generated
+                let refused = await Task.detached { () -> Bool in
+                    do { try host.start(path: path); return false } catch { return true }
+                }.value
+                guard !refused else { return .unreachable }
+            }
+        } else if !typed.0.isEmpty, !typed.1.isEmpty {
+            creds = SunshineCredentials(username: typed.0, password: typed.1, managed: false)
+            credentials.save(creds)
+        } else if let saved, !saved.managed {
+            creds = saved
+        } else {
+            return .credentialsMissing
+        }
+        // The API takes a few seconds to answer after a (re)start, so an unreachable answer is
+        // retried before it is reported. A refused PIN or login is final at once.
+        for attempt in 0..<10 {
+            let outcome = await postPIN(pin, credentials: creds)
+            if outcome != .unreachable || attempt == 9 { return outcome }
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+        }
+        return .unreachable
+    }
+
+    private static func postPIN(_ pin: String, credentials: SunshineCredentials) async -> PairOutcome {
+        var request = URLRequest(url: pinAPIURL, timeoutInterval: 5)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let basic = Data("\(credentials.username):\(credentials.password)".utf8).base64EncodedString()
+        request.setValue("Basic \(basic)", forHTTPHeaderField: "Authorization")
+        request.httpBody = try? JSONSerialization.data(withJSONObject: ["pin": pin, "name": "NXStream"])
+        let session = URLSession(configuration: .ephemeral, delegate: LoopbackTrustDelegate(), delegateQueue: nil)
+        defer { session.finishTasksAndInvalidate() }
+        do {
+            let (_, response) = try await session.data(for: request)
+            switch (response as? HTTPURLResponse)?.statusCode {
+            case 200: return .paired
+            case 401, 403: return .authFailed
+            default: return .pinRejected
+            }
+        } catch {
+            return .unreachable
+        }
+    }
+
     /// The pairing page only answers while Sunshine runs, so the card offers it only then.
     package func openPairing() {
         guard state.isRunning else { return }
@@ -85,7 +202,23 @@ import NXCore
 
     private func apply(path: String?, running: Bool, address: String?) {
         lanAddress = address
+        bundled = path.map { host.isBundled(path: $0) } ?? false
         guard let path else { state = .missing; return }
         state = running ? .running(path: path) : .stopped(path: path)
+    }
+}
+
+/// Sunshine serves its API with a self-signed certificate. The PIN request goes to 127.0.0.1 only,
+/// so trusting that one loopback host is the whole exception; anything else gets the default check.
+private final class LoopbackTrustDelegate: NSObject, URLSessionDelegate {
+    func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
+                    completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        guard challenge.protectionSpace.host == "127.0.0.1",
+              challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
+              let trust = challenge.protectionSpace.serverTrust else {
+            completionHandler(.performDefaultHandling, nil)
+            return
+        }
+        completionHandler(.useCredential, URLCredential(trust: trust))
     }
 }

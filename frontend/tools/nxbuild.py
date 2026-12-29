@@ -176,6 +176,11 @@ def fetch(resources, work):
     z = work / Path(pin['url']).name
     download(pin['url'], z)
     sums = signed_sums(pin['url'].rsplit('/', 1)[0], work)
+    # Sunshine (LAN streaming host) is bundled here too: this fetch is the one bundling step the
+    # app workflow runs on every build, while bundle_tools.sh is skipped on a tools-cache hit.
+    # bundle_sunshine.sh pins the official dmg by sha256 and keeps Sunshine's own signature.
+    subprocess.run([str(Path(__file__).resolve().parent / 'bundle_sunshine.sh'),
+                    str(resources), str(work / 'sunshine')], check=True)
     programs = unpack(z, pin['sha256'], resources / 'nxbuild', sums)
     for p in programs:
         subprocess.run(['codesign', '--force', '--sign', '-', str(p)], check=True)
