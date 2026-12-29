@@ -22,10 +22,12 @@ let package = Package(
         // tools/fetch_moonlight_deps.py once after checkout (build_shell.sh
         // and CI do) to download the pinned deps zip and assemble Vendor/.
         // Slices cover
-        // iOS/tvOS device and simulator only, so the dependency below is
-        // conditional: the macOS build compiles the C sources against the
-        // vendored headers but does not link OpenSSL (no macOS slice was
-        // provided), and nothing on macOS may call into the C core.
+        // iOS/tvOS device and simulator only, so the dependencies below are
+        // conditional: no macOS slice was provided, nothing on macOS may
+        // call into the C core, and MoonlightCore therefore only depends
+        // on MoonlightCommonC on iOS/tvOS. Without that, SwiftPM links the
+        // C objects into the macOS test bundles and the link fails on the
+        // OpenSSL/expat symbols they reference (tests #69).
         .binaryTarget(name: "libcrypto", path: "Vendor/OpenSSL/libcrypto.xcframework"),
         .binaryTarget(name: "libssl", path: "Vendor/OpenSSL/libssl.xcframework"),
         // libexpat 2.11.0 prebuilt from the same moonlight-apple-deps v4 zip
@@ -59,7 +61,11 @@ let package = Package(
             .headerSearchPath("openssl/include"),
             .headerSearchPath("expat/include")
         ]),
-        .target(name: "MoonlightCore", dependencies: ["MoonlightCommonC"]),
+        // MoonlightHTTP.swift guards its MoonlightCommonC import and the
+        // one C call with #if os(iOS) || os(tvOS), matching this condition.
+        .target(name: "MoonlightCore", dependencies: [
+            .target(name: "MoonlightCommonC", condition: .when(platforms: [.iOS, .tvOS]))
+        ]),
         .target(name: "ShellUI", dependencies: ["MoonlightCore"], resources: [.process("Resources")]),
         .target(name: "ShellControllers", dependencies: ["ShellUI"]),
         .target(name: "ShellHost", dependencies: ["ShellUI", "ShellControllers"], resources: [.process("Resources")]),

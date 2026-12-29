@@ -4,6 +4,8 @@ NX2Apple-Stream 新增串流功能的每次修复、变更都记录在这里，�
 
 ## 2026-12-29
 
+- 修复 tests #69 Host/iOS 新失败（jielun）：StreamingFailure 修复已生效，MoonlightCoreTests 的 macOS 测试包链接失败，MoonlightCommonC.o 引用的 OpenSSL/Expat 符号未链入。根因是 vendored libcrypto/libssl/libexpat xcframework 只有 iOS/tvOS 切片、条件依赖也只挂 iOS/tvOS，但 MoonlightCore 对 MoonlightCommonC 是无条件依赖，SwiftPM 把 C 对象链进 macOS 测试包后符号无处解析（Swift 侧 import 与唯一 C 调用本就有 #if os(iOS) || os(tvOS) 守卫，macOS 设计上不调用 C 核心）。修复：MoonlightCore 对 MoonlightCommonC 的依赖改条件 .when(platforms: [.iOS, .tvOS])，与 Swift 守卫和二进制切片对齐；iOS/tvOS 链接不变，macOS 包与测试包不再拉入 C 对象。未链系统 LibreSSL/expat（版本与 ABI 不匹配 vendored OpenSSL 4.1.1）。Linux 无 Apple 工具链未编译、未真机验证，待集成后云端 swift test 确认 MoonlightCoreTests 在 macOS 链接并通过。GPL-3.0 影响不变。
+
 - 修复 tests #68 Host/iOS 编译失败（jielun）：MoonlightHTTP.swift:111 与 :260 的 Result<StreamingServerInfo, StreamingFailure> 要求 Failure 遵循 Error，StreamingFailure 此前只遵循 Equatable、Sendable。给 StreamingFailure 加 Error 遵循（StreamingPhase.swift 一行），全仓 Result<_, StreamingFailure> 仅此两处，构造点与 phase/transport 关联值用法不变。Linux 未 Apple 编译、未真机验证，待集成后云端重跑确认。
 
 - 修复 tests #62（run 52521486930，main 1b6bbf3）两项 UI/i18n 失败（zhou，patch 回传集成）：iOS shell 串流失败文案走 ShellUI 自有 ShellStrings 目录（新增 StreamingFailure.localizedMessage，StreamingView 改用它并补 ShellUITests 回归），不用 Mac 前端 package 内部的 L10n 表，frontend-ios 内无 L10n 引用；补齐 ios.ui.streaming* 未译键（es/it/ja/ko/pt-br/sv 共 17–19 键）与状态词 Streaming/Offline/Online 的 de/fr/es/it 翻译（stream.title、stream.sessionOffline、ios.ui.streamingTitle、ios.ui.streamingOnline），Localizable.xcstrings 由 tools/l10n_shell_catalogs.py 重新生成。LibraryFolderWatcher/LaunchAtLogin/GamepadMapping 三条单失败与本次改动无关（后两名在 1b6bbf3 基线无对应测试，前者为 FSEvents 防抖时序测试），待 CI 日志定性。Linux 本地验证 python 本地化测试与目录生成检查，无 Mac，swift test 与 iOS 编译待云端重跑，未真机验证。
