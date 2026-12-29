@@ -55,7 +55,7 @@ struct StreamingLibraryView: View {
                             }
                             .padding(mode == .ios ? 4 : 14)
                         }
-                        .onChange(of: focus) { _, new in
+                        .onChange(of: focus) { new in
                             withAnimation { proxy.scrollTo(new, anchor: .center) }
                         }
                     }
@@ -84,7 +84,7 @@ struct StreamingLibraryView: View {
             .foregroundStyle(.white)
         }
         .onAppear { watchGamepad(); watchKeys() }
-        .onChange(of: games.count) { _, count in
+        .onChange(of: games.count) { count in
             focus = count == 0 ? 0 : min(focus, count - 1)
         }
         // A pad connected (or forwarded) after the overlay opens drives focus too.

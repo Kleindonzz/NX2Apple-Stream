@@ -4,6 +4,8 @@ NX2Apple-Stream 新增串流功能的每次修复、变更都记录在这里，�
 
 ## 2026-12-29
 
+- 修复 macOS 云编译 Build 步失败（52475211943、52476514813 均 exit 1）：StreamingLibraryView 用了 macOS 14 的双参 onChange，部署目标 macOS 13 编不过，改回单参；StreamingCard 把 SunshinePermissions 结构体与 .unknown 比较，改为三项权限全 unknown 才显示未知态。待云编译确认，未真机验证。
+
 - 修复 tests 的 Qt front end 失败：stream.appleTVStatus.* 与 stream.displayMode.* 是运行时拼出的动态本地化键（StreamingCard/AppleTVBuildView），此前未登记在 frontend/Tests/l10n-key-rules.json 的 dynamicKeys，test_localization_keys.py 把它们判为未使用键而失败（d206831 引入 appleTVStatus 键后开始）。补登记两条 dynamicKeys；另删除无任何源码使用的 stream.waitingInterface 键（10 语同步），它同样会被判未使用键。Patch queue 失败为既有问题（82b2015 及更早已同因失败，与本次串流集成无关），另行处理。
 
 - 串流设置卡接主机接口（zhou，纯 UI）：已配对客户端行实显计数与名单（真实数据）；Sunshine 权限行按未知态显示并给系统设置检查引导，不假装已授权；正在串流的客户端行呈现离线/可用，其余状态预留文案等主机真实报告。接口定义（SunshineStore 的 permissions/pairedClients/sessionState）待 kk 合并，本 patch 只按接口名接 UI。新增文案中/英/德/法齐全。无 Mac 未编译未真机验证，待云编译与真机确认。

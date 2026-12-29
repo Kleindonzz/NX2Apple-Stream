@@ -54,6 +54,14 @@ package struct StreamingCard: View {
         return LauncherPalette.building
     }
 
+    /// Sunshine's TCC grants belong to its own bundle and cannot be queried from here,
+    /// so all three read unknown until a real source exists (never shown as granted).
+    private var permissionsUnknown: Bool {
+        store.permissions.screenRecording == .unknown
+            && store.permissions.localNetwork == .unknown
+            && store.permissions.accessibility == .unknown
+    }
+
     private var pinValid: Bool {
         pin.count == 4 && pin.allSatisfy(\.isNumber)
     }
@@ -200,10 +208,10 @@ package struct StreamingCard: View {
                     detail2: store.pairedClients.map(\.name).joined(separator: "\n")) { EmptyView() }
             CardDivider()
             CardRow(loc.t("stream.permissions"),
-                    detail: store.permissions == .unknown
+                    detail: permissionsUnknown
                         ? loc.t("stream.permissionsUnknown") : loc.t("stream.permissionsOther"),
-                    detail2: store.permissions == .unknown ? loc.t("stream.permissionsUnknownHint") : "",
-                    dot: store.permissions == .unknown ? LauncherPalette.building : nil) { EmptyView() }
+                    detail2: permissionsUnknown ? loc.t("stream.permissionsUnknownHint") : "",
+                    dot: permissionsUnknown ? LauncherPalette.building : nil) { EmptyView() }
             CardDivider()
             CardRow(loc.t("stream.activeSession"),
                     detail: sessionText, dot: sessionDot) { EmptyView() }
