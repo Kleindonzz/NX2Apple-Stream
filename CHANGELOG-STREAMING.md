@@ -4,6 +4,8 @@ NX2Apple-Stream 新增串流功能的每次修复、变更都记录在这里，�
 
 ## 2026-12-29
 
+- 合并 Dependabot PR #1：内置 Python 依赖 pycryptodome 4.7.0 → 4.8.0（仅 requirements.txt 版本与哈希）。
+
 - 独立建仓：从 fork 导入为独立公开仓库 Kleindonzz/NX2Apple-Stream，保留完整历史。
 - README（英文/中文）新增「局域网串流」章节。
 - 云编译验证：frontend `swift build` 与 SunshineHostTests 在 GitHub Actions（xcode-27 runner）通过。
