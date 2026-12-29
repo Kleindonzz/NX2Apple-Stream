@@ -58,3 +58,12 @@ available for the bridge work. This was not compile- or device-verified on Linux
 3. Then implement `MoonlightTransport` over Limelight's PairManager/HttpManager/
    Connection and VideoDecoderRenderer, and verify on a Mac and a real device
    (discovery, pairing PIN, straight into the Mac library, gamepad return).
+
+## GPL-3.0 source offer (kk, 2026-12-29)
+
+The public repository is the source offer. Every Release must link
+https://github.com/Kleindonzz/NX2Apple-Stream and name the exact commit the
+binary was built from (placeholder `<release-commit>` in
+`StreamingSourceOffer`, filled in by the release step, never shipped as-is).
+The app bundles the Moonlight license text as
+`ShellUI/Resources/Moonlight-LICENSE.txt` for the in-app license page.

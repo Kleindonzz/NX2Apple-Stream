@@ -1,42 +1,46 @@
 import Foundation
 
-/// Video codec preference. HEVC first, H.264 fallback when the host or decoder
-/// cannot do HEVC (kk interface baseline, 2026-12-29).
-public enum StreamingCodec: Equatable, Sendable {
-    case hevc
-    case h264
-}
-
-/// Stream parameters for one connection. Defaults are kk's confirmed baseline:
-/// iPhone 1080p60 at 20 Mbps HEVC, Apple TV 4K60 at 40 Mbps HEVC (bitrate
-/// adjustable). Every value stays overridable here.
+/// Stream parameters for one connection (kk 4): iPhone 1080p60 at 20 Mbps,
+/// Apple TV 4K60 at 40 Mbps (never 1080p on TV), HEVC with H.264 fallback when
+/// the host does not report HEVC. Bitrate stays adjustable within sane bounds.
 public struct StreamingConfiguration: Equatable, Sendable {
-    public var width = 1920
-    public var height = 1080
+    public var platform: StreamingPlatform
+    public var width: Int
+    public var height: Int
     public var frameRate = 60
-    public var bitRateKbps = 20_000
+    public var bitRateKbps: Int {
+        didSet { bitRateKbps = min(max(bitRateKbps, 1_000), 100_000) }
+    }
     public var codec: StreamingCodec = .hevc
     /// The Sunshine application that opens straight into the launcher library.
-    /// Fixed name NX2Apple (kk): select it by default, fall back to the app list
-    /// when missing, never auto-connect Desktop.
-    public var appName = "NX2Apple"
+    public var appName = StreamingHostApp.defaultName
+    /// Client-generated pairing PIN for this attempt, nil when already paired.
+    public var pairingPin: String?
     public var playAudioOnPC = false
 
-    public init() {}
+    public init(platform: StreamingPlatform = .current) {
+        self.platform = platform
+        switch platform {
+        case .iPhone:
+            width = 1920; height = 1080; bitRateKbps = 20_000
+        case .appleTV:
+            width = 3840; height = 2160; bitRateKbps = 40_000
+        }
+    }
 
-    /// Apple TV big-screen preset: 4K60, 40 Mbps, HEVC.
-    public static var appleTV: StreamingConfiguration {
-        var configuration = StreamingConfiguration()
-        configuration.width = 3840
-        configuration.height = 2160
-        configuration.bitRateKbps = 40_000
-        return configuration
+    /// Apply the host's server-info: authoritative for codec support (kk 3/4).
+    public mutating func apply(serverInfo: StreamingServerInfo) {
+        if serverInfo.supportsHEVC == false { codec = .h264 }
     }
 }
 
 /// Events the transport reports while pairing and streaming. The core turns them into
 /// `StreamingPhase` transitions; the page never talks to the transport directly.
 public enum StreamingTransportEvent: Sendable {
+    case serverInfo(StreamingServerInfo)
+    /// Host app list after connect; the core picks NX2Apple or falls back (kk 1).
+    case appList([String])
+    case pairingOutcome(PairingOutcome)
     case pairingPin(String)
     case paired(serverId: String?)
     case connecting
@@ -59,6 +63,8 @@ public protocol MoonlightTransport: AnyObject {
     var isAvailable: Bool { get }
     func pairAndConnect(host: StreamingHost, configuration: StreamingConfiguration,
                         events: @escaping @Sendable (StreamingTransportEvent) -> Void)
+    /// The waiting PIN timed out and the core minted a fresh one (never reused).
+    func pairingPinRegenerated(_ pin: String)
     func disconnect()
     /// Controller state for `LiSendMultiControllerEvent`. No-op before streaming.
     func sendController(_ state: StreamingControllerState)
@@ -66,6 +72,10 @@ public protocol MoonlightTransport: AnyObject {
 
 /// Placeholder used until the Limelight subset and moonlight-common-c are linked.
 /// Reports nothing and claims no availability, so pairing ends in `.coreUnavailable`.
+public extension MoonlightTransport {
+    func pairingPinRegenerated(_ pin: String) {}
+}
+
 public final class UnavailableMoonlightTransport: MoonlightTransport {
     public init() {}
     public var isAvailable: Bool { false }

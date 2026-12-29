@@ -1,5 +1,14 @@
 {
   "_language": {
+  "ios.ui.streamingAppListFallback": "The NX2Apple app was not found on the Mac. Pick an app from the host list.",
+  "ios.ui.streamingBackToHosts": "Back to hosts",
+  "ios.ui.streamingExitConfirmMessage": "The stream will stop. Your saved hosts stay on this device.",
+  "ios.ui.streamingExitConfirmTitle": "Leave the Mac library?",
+  "ios.ui.streamingFailedAuth": "The Mac refused the pairing credentials. Check streaming settings on the Mac and try again.",
+  "ios.ui.streamingFailedCredentials": "The Mac has no streaming credentials yet. Open streaming settings on the Mac first.",
+  "ios.ui.streamingLicense": "Moonlight license",
+  "ios.ui.streamingManualExit": "You left the Mac library. Your saved hosts are still here.",
+  "ios.ui.streamingReconnect": "Reconnect",
     "locales": [
       "sv",
       "swedish"

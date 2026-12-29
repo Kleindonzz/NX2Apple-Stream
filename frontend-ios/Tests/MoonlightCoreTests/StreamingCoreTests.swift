@@ -53,6 +53,90 @@ final class StreamingCoreTests: XCTestCase {
         XCTAssertEqual(core.phase, .failed(.pairingRejected))
     }
 
+    func testAppSelectionDefaultsToNX2AppleAndNeverDesktop() {
+        XCTAssertEqual(StreamingAppSelection.select(from: ["Desktop", "NX2Apple"]),
+                       .library(appName: "NX2Apple"))
+        XCTAssertEqual(StreamingAppSelection.select(from: ["Desktop", "Steam"]),
+                       .fallbackList(apps: ["Desktop", "Steam"]))
+    }
+
+    func testPINRegenerationNeverReusesAndRejectionMintsNew() {
+        var pins = ["1111", "1111", "2222", "3333"]
+        let next = { pins.removeFirst() }
+        var session = PairingPINSession(generate: next)
+        XCTAssertEqual(session.pin, "1111")
+        session.regenerate(generate: next)
+        XCTAssertEqual(session.pin, "2222")
+        session.markRejected(generate: next)
+        XCTAssertEqual(session.rejectedPIN, "2222")
+        XCTAssertEqual(session.pin, "3333")
+    }
+
+    func testPairingOutcomeFailureMapping() {
+        XCTAssertNil(PairingOutcome.paired.failure)
+        XCTAssertEqual(PairingOutcome.pinRejected.failure, .pairingRejected)
+        XCTAssertEqual(PairingOutcome.authFailed.failure, .authFailed)
+        XCTAssertEqual(PairingOutcome.credentialsMissing.failure, .credentialsMissing)
+        XCTAssertEqual(PairingOutcome.unreachable.failure, .hostUnreachable)
+    }
+
+    func testPlatformPresetsAndCodecFallback() {
+        let phone = StreamingConfiguration(platform: .iPhone)
+        XCTAssertEqual(phone.width, 1920); XCTAssertEqual(phone.bitRateKbps, 20_000)
+        var tv = StreamingConfiguration(platform: .appleTV)
+        XCTAssertEqual(tv.width, 3840); XCTAssertEqual(tv.height, 2160)
+        XCTAssertEqual(tv.bitRateKbps, 40_000)
+        tv.bitRateKbps = 30_000
+        XCTAssertEqual(tv.bitRateKbps, 30_000)
+        tv.apply(serverInfo: StreamingServerInfo(supportsHEVC: false))
+        XCTAssertEqual(tv.codec, .h264)
+    }
+
+    func testExitConfirmationAndManualDisconnectCopy() async {
+        let transport = FakeTransport()
+        transport.events = [.streaming]
+        let core = StreamingCore(transport: transport, defaults: makeDefaults())
+        core.addHost(address: "192.168.1.10")
+        core.startPairing()
+        try? await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(core.phase, .inLibrary)
+        core.requestExit()
+        XCTAssertEqual(core.exitState, .awaitingConfirmation)
+        XCTAssertEqual(core.phase, .inLibrary)
+        core.cancelExit()
+        XCTAssertEqual(core.exitState, .none)
+        core.requestExit()
+        core.confirmExit()
+        XCTAssertEqual(core.phase, .idle)
+        XCTAssertEqual(core.lastDisconnect, .manualExit)
+        XCTAssertEqual(core.lastDisconnect?.offersReconnect, false)
+        XCTAssertEqual(core.savedHosts.count, 1)
+    }
+
+    func testUnexpectedDropOffersReconnectWithProgress() async {
+        let transport = FakeTransport()
+        transport.events = [.streaming, .disconnected(.streamDropped)]
+        let core = StreamingCore(transport: transport, defaults: makeDefaults())
+        core.addHost(address: "192.168.1.10")
+        core.startPairing()
+        try? await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(core.phase, .disconnected(.streamDropped))
+        XCTAssertEqual(core.lastDisconnect?.offersReconnect, true)
+        transport.events = []
+        core.reconnect()
+        XCTAssertEqual(core.reconnectState.attempt, 1)
+        XCTAssertTrue(core.reconnectState.isReconnecting)
+        XCTAssertNotEqual(core.phase, .inLibrary)
+    }
+
+    func testTVBuildStateSeparatesSigningAndFailure() {
+        XCTAssertEqual(TVBuildState.installing.step, .installing)
+        XCTAssertEqual(TVBuildState.failed(step: .signing, reason: "no team").failureReason, "no team")
+        XCTAssertTrue(TVBuildState.failed(step: .installing, reason: "x").offersRetry)
+        XCTAssertNil(TVBuildState.unknown.step)
+        XCTAssertEqual(TVSigningState.unknown.rawValue, "unknown")
+    }
+
     func testHostValidationMatchesPage() {
         XCTAssertTrue(StreamingCore.isValidHost("192.168.1.10"))
         XCTAssertTrue(StreamingCore.isValidHost("mac.local"))

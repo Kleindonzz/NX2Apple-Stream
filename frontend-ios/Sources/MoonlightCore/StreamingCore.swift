@@ -16,6 +16,16 @@ public final class StreamingCore: ObservableObject {
     @Published public private(set) var discovery: StreamingDiscovery = .searching
     @Published public private(set) var savedHosts: [StreamingHost] = []
     @Published public private(set) var phase: StreamingPhase = .idle
+    /// Exit second-confirmation state for the streaming page (zhou 2).
+    @Published public private(set) var exitState: StreamingExitState = .none
+    /// Reconnect progress after an unexpected drop, real attempts only (zhou 2).
+    @Published public private(set) var reconnectState = StreamingReconnectState()
+    /// Manual exit vs unexpected drop, for distinct copy (zhou 2).
+    @Published public private(set) var lastDisconnect: StreamingDisconnectKind?
+    /// NX2Apple pick or fallback app list once the host reports its apps (kk 1).
+    @Published public private(set) var appSelection: StreamingAppSelection?
+    /// Latest authoritative server-info from the host (kk 3).
+    @Published public private(set) var serverInfo: StreamingServerInfo?
     @Published public var selectedAddress: String? {
         didSet { defaults.set(selectedAddress, forKey: Self.lastHostKey) }
     }
@@ -25,6 +35,8 @@ public final class StreamingCore: ObservableObject {
     private let transport: MoonlightTransport
     private let defaults: UserDefaults
     private var browser: NWBrowser?
+    private var pinSession: PairingPINSession?
+    private var pinTimeoutTask: Task<Void, Never>?
     private var discoveredNames: [String] = []
 
     private static let hostsKey = "streaming.hosts"
@@ -151,17 +163,71 @@ public final class StreamingCore: ObservableObject {
         let paired = Set(defaults.stringArray(forKey: Self.pairedHostsKey) ?? [])
         let host = StreamingHost(address: selectedAddress, isPaired: paired.contains(selectedAddress),
                                  isOnline: discoveredNames.contains(selectedAddress))
-        phase = host.isPaired ? .connecting : .pairing(pin: "")
+        exitState = .none
+        lastDisconnect = nil
+        appSelection = nil
+        if host.isPaired {
+            pinSession = nil
+            configuration.pairingPin = nil
+            phase = .connecting
+        } else {
+            // Client generates the PIN and holds the waiting state (kk 2). A
+            // rejected PIN is never retried: markRejected already minted a new one.
+            if pinSession == nil { pinSession = PairingPINSession() }
+            configuration.pairingPin = pinSession?.pin
+            phase = .pairing(pin: pinSession?.pin ?? "")
+            schedulePINTimeout(address: selectedAddress)
+        }
         transport.pairAndConnect(host: host, configuration: configuration) { [weak self] event in
             Task { @MainActor in self?.handle(event, address: selectedAddress) }
         }
     }
 
+    private func schedulePINTimeout(address: String) {
+        pinTimeoutTask?.cancel()
+        guard let session = pinSession else { return }
+        let timeout = session.timeoutSeconds
+        pinTimeoutTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(timeout))
+            guard !Task.isCancelled, let self,
+                  case .pairing = self.phase, var current = self.pinSession else { return }
+            current.regenerate()
+            self.pinSession = current
+            self.configuration.pairingPin = current.pin
+            self.phase = .pairing(pin: current.pin)
+            self.transport.pairingPinRegenerated(current.pin)
+            self.schedulePINTimeout(address: address)
+        }
+    }
+
     private func handle(_ event: StreamingTransportEvent, address: String) {
         switch event {
+        case .serverInfo(let info):
+            serverInfo = info
+            configuration.apply(serverInfo: info)
+            if let paired = info.isPaired, paired { markPaired(address) }
+        case .appList(let apps):
+            // Default NX2Apple straight into the library, otherwise the list.
+            // Desktop is never auto-connected (kk 1).
+            appSelection = StreamingAppSelection.select(from: apps)
+            if case .fallbackList = appSelection {
+                phase = .failed(.appNotFound)
+            }
+        case .pairingOutcome(let outcome):
+            pinTimeoutTask?.cancel()
+            if outcome == .paired {
+                markPaired(address)
+                pinSession = nil
+                phase = .connecting
+            } else if let failure = outcome.failure {
+                if outcome == .pinRejected { pinSession?.markRejected() }
+                phase = .failed(failure)
+            }
         case .pairingPin(let pin):
             phase = .pairing(pin: pin)
         case .paired:
+            pinTimeoutTask?.cancel()
+            pinSession = nil
             markPaired(address)
             phase = .connecting
         case .connecting:
@@ -169,11 +235,18 @@ public final class StreamingCore: ObservableObject {
         case .reconnecting:
             phase = .reconnecting
         case .streaming:
+            pinTimeoutTask?.cancel()
+            reconnectState = StreamingReconnectState()
             markPaired(address)
             phase = .inLibrary
         case .disconnected(let failure):
+            // Unexpected drop: offer reconnect with real progress (zhou 2).
+            lastDisconnect = .unexpected(failure)
+            reconnectState.isReconnecting = false
             phase = .disconnected(failure)
         case .failed(let failure):
+            pinTimeoutTask?.cancel()
+            if failure == .pairingRejected { pinSession?.markRejected() }
             phase = .failed(failure)
         }
     }
@@ -190,13 +263,54 @@ public final class StreamingCore: ObservableObject {
     }
 
     public func cancel() {
+        pinTimeoutTask?.cancel()
         transport.disconnect()
+        exitState = .none
+        reconnectState = StreamingReconnectState()
         phase = .idle
     }
 
+    /// Ask to leave the stream. While in the library this only arms the second
+    /// confirmation (zhou 2), it does not disconnect yet.
+    public func requestExit() {
+        guard phase == .inLibrary else { disconnect(); return }
+        exitState = .awaitingConfirmation
+    }
+
+    public func cancelExit() {
+        exitState = .none
+    }
+
+    public func confirmExit() {
+        exitState = .none
+        disconnect()
+    }
+
+    /// Manual exit: back to the entry page, saved hosts kept, copy distinct
+    /// from an unexpected drop and no reconnect offered (zhou 2).
     public func disconnect() {
+        pinTimeoutTask?.cancel()
         transport.disconnect()
+        exitState = .none
+        reconnectState = StreamingReconnectState()
+        lastDisconnect = .manualExit
         phase = .idle
+    }
+
+    /// Reconnect after an unexpected drop. Progress is the real attempt count
+    /// and phase stays connecting until the transport reports streaming.
+    public func reconnect() {
+        guard lastDisconnect?.offersReconnect == true, reconnectState.canRetry,
+              selectedAddress != nil else { return }
+        let kind = lastDisconnect
+        let attempt = reconnectState.attempt + 1
+        phase = .connecting
+        startPairing()
+        // startPairing resets disconnect context, restore it for real progress.
+        lastDisconnect = kind
+        reconnectState.attempt = attempt
+        reconnectState.isReconnecting = true
+        if phase == .connecting || phase == .idle { phase = .reconnecting }
     }
 
     public func sendController(_ state: StreamingControllerState) {
