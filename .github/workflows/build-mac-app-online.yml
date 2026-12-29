@@ -388,9 +388,9 @@ jobs:
             <key>CFBundleExecutable</key><string>NSPortBuilder</string>
             <key>CFBundleIconFile</key><string>AppIcon</string>
             <key>CFBundleIconName</key><string>AppIcon</string>
-            <key>CFBundleIdentifier</key><string>org.nxnative.NSPortBuilder.dev</string>
-            <key>CFBundleName</key><string>NX2Apple DEV</string>
-            <key>CFBundleDisplayName</key><string>NX2Apple DEV</string>
+            <key>CFBundleIdentifier</key><string>org.nxnative.NSPortBuilder</string>
+            <key>CFBundleName</key><string>NX2Apple</string>
+            <key>CFBundleDisplayName</key><string>NX2Apple</string>
             <key>CFBundlePackageType</key><string>APPL</string>
             <key>CFBundleShortVersionString</key><string>$V</string>
             <key>CFBundleVersion</key><string>$V</string>
