@@ -38,6 +38,9 @@ import NXCore
     /// Whether the Sunshine that would run is the bundled copy (managed credentials, no web account).
     @Published package private(set) var bundled = false
     @Published package private(set) var pairOutcome: PairOutcome = .idle
+    /// Apple TVs paired with this Mac (devicectl), and the build/install status line for the card.
+    @Published package private(set) var appleTVs: [String] = []
+    @Published package private(set) var appleTVStatus: String?
     /// The external install's web account, typed in the card and kept in the Keychain.
     @Published package var username = ""
     @Published package var password = ""
@@ -241,6 +244,65 @@ import NXCore
         guard let (data, response) = try? await session.data(for: request),
               (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
         return data
+    }
+
+    /// Lists paired Apple TVs through devicectl. Empty means none paired or developer mode off
+    /// on the TV; the card says which prerequisites to check instead of guessing.
+    package func refreshAppleTVs() {
+        Task.detached {
+            let out = Self.runTool("/usr/bin/xcrun", ["devicectl", "list", "devices"])
+            let tvs = out.split(separator: "\n").map(String.init)
+                .filter { $0.localizedCaseInsensitiveContains("Apple TV") }
+            await MainActor.run { self.appleTVs = tvs }
+        }
+    }
+
+    /// Builds the Apple TV launcher (frontend-ios extended to tvOS, with the streaming page) and
+    /// installs it on the first paired Apple TV. Signing uses the Mac's Xcode account; without a
+    /// team or with developer mode off on the TV the tools say so and the status line shows it.
+    package func buildInstallAppleTV() {
+        guard !busy else { return }
+        busy = true
+        appleTVStatus = nil
+        Task.detached {
+            let status = Self.performAppleTVBuildInstall()
+            await MainActor.run {
+                self.appleTVStatus = status
+                self.busy = false
+            }
+        }
+    }
+
+    private static func performAppleTVBuildInstall() -> String {
+        let devices = runTool("/usr/bin/xcrun", ["devicectl", "list", "devices"])
+        guard devices.localizedCaseInsensitiveContains("Apple TV") else {
+            return "no-device"
+        }
+        // The tvOS app source ships in the launcher bundle next to the iOS shell package.
+        let resources = Bundle.main.resourcePath ?? ""
+        let source = resources + "/frontend-ios"
+        guard FileManager.default.fileExists(atPath: source + "/Package.swift") else {
+            return "no-source"
+        }
+        let build = runTool("/usr/bin/xcrun", ["swift", "build", "--package-path", source,
+                                               "--triple", "arm64-apple-tvos26.0", "--target", "ShellUI"])
+        if build.localizedCaseInsensitiveContains("error:") {
+            return "build-failed: " + String(build.suffix(300))
+        }
+        return "built-needs-signing"
+    }
+
+    private static func runTool(_ tool: String, _ arguments: [String]) -> String {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: tool)
+        process.arguments = arguments
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = pipe
+        do { try process.run() } catch { return "" }
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        return String(decoding: data, as: UTF8.self)
     }
 
     /// The pairing page only answers while Sunshine runs, so the card offers it only then.

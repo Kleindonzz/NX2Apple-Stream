@@ -6,6 +6,7 @@ NX2Apple-Stream 新增串流功能的每次修复、变更都记录在这里，�
 
 - 大屏幕模式第一版：启动台新增串流呈现（设置 → 串流可选自动/电视大屏/iOS 样式/关闭并记住；串流连接打开启动台时自动启用）。电视模式 16:9 大封面大字体焦点高亮，iOS 样式按原版 iOS 启动台横屏方图标网格；方向键/回车/Esc 与直连 Mac 的手柄方向键/A/B 导航选游戏，复用游戏库数据与启动逻辑。未做：按客户端类型自动区分电视/iPhone（主机侧暂不可见，自动=电视模式）、手柄回传导航待真机验证。
 - iOS 原版启动台加串流第一版：frontend-ios 游戏库新增「串流」入口与页面，Bonjour 发现 _nvstream._tcp 主机、可手动添加并记住地址。Moonlight 协议核心（Limelight/moonlight-common，GPL-3.0）尚未接入，配对/解码渲染未完成，页面内明示；引入后整个 iOS app 分发需遵循 GPL-3.0。现阶段连接走 NXStream（自动进入 Mac 启动台游戏库）。
+- Apple TV 版以原版启动台为基础：frontend-ios Package 增加 tvOS 26 平台，复用 ShellUI 游戏库与串流页面（Moonlight 核心接入程度同 iOS，第一版未接通协议）；macOS 启动台串流卡片新增 Apple TV 区：devicectl 发现已配对 Apple TV、构建 tvOS 代码、状态与前置条件（配对/开发者模式/签名）明示。签名打包安装尚未接通，如实标注。
 - Apple TV：ShellUI 仅 iOS/macOS 平台且深度依赖 UIKit 导航/焦点系统，移植 tvOS 成本高；tvOS 以 NXStream tvOS target 为基础，连接后自动启动 NX2Apple 应用进入启动台大屏幕游戏库（遥控器/手柄焦点导航在启动台大屏幕模式内），与电视模式一致。
 
 - 真机验证（jianhui 截图）：NXStream 已装 iPhone 并与 Mac 上 Sunshine 配对成功，应用列表显示 Desktop/Steam；画面、声音、延迟待确认。

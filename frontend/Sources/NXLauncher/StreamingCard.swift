@@ -34,6 +34,13 @@ package struct StreamingCard: View {
         }
     }
 
+    private var appleTVStatusText: String {
+        guard let status = store.appleTVStatus else { return "" }
+        let key = "stream.appleTVStatus." + status
+        let text = loc.t(key)
+        return text == key ? status : text
+    }
+
     private var pinValid: Bool {
         pin.count == 4 && pin.allSatisfy(\.isNumber)
     }
@@ -133,6 +140,16 @@ package struct StreamingCard: View {
                     Button(loc.t("stream.stop")) { store.stop() }
                         .disabled(store.busy)
                         .padTarget("set.streamStop", scope: "main", enabled: !store.busy) { store.stop() }
+                }
+            }
+            CardDivider()
+            CardRow(loc.t("stream.appleTV"), detail: store.appleTVs.isEmpty
+                        ? loc.t("stream.appleTVHint") : store.appleTVs.joined(separator: "\n"),
+                    detail2: appleTVStatusText) {
+                HStack(spacing: 8) {
+                    Button(loc.t("stream.refresh")) { store.refreshAppleTVs() }
+                    Button(loc.t("stream.appleTVBuild")) { store.buildInstallAppleTV() }
+                        .disabled(store.busy)
                 }
             }
             if let address = store.lanAddress {
