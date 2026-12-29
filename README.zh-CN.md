@@ -55,6 +55,7 @@ https://github.com/user-attachments/assets/2b431fe0-94ed-4692-81a7-f4023a65a3b0
 - **串流卡片**（设置 → 常规）：自动检测 [Sunshine](https://github.com/LizardByte/Sunshine)（内置位置、`/Applications`、`~/Applications`），未安装时给出安装引导，可启停主机、打开配对页（`https://localhost:47990`）、显示 Mac 局域网 IP 供手动配对。
 - Sunshine 作为独立辅助进程运行（不打包、不改动）；首次启动需授予屏幕录制、本地网络、系统音频权限。请用 Sunshine 2026.914 或更新版本，仅限局域网，不要做端口转发。
 - 客户端默认参数：1080p60、HEVC、40Mbps、HDR 关闭。macOS 上手柄信号回传需要虚拟手柄驱动（Sunshine 的 Virtual HID Broker 或 OpenJoystickDriver 方案）；只串流音视频不需要。
+- Moonlight 串流内置在共用 iOS/tvOS 启动台 app 里（所有构建游戏共用的 DmShell 容器），不是每个游戏一份，也不是独立串流 app。更新这一个 app 即更新串流能力，容器内游戏数据保留。因 Moonlight 为 GPL-3.0，内置后的共用启动台 app 分发受 GPL-3.0 约束。
 - 修复过程记录在 [CHANGELOG-STREAMING.md](CHANGELOG-STREAMING.md)，每次修复都会更新。
 
 ## 这是什么

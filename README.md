@@ -55,6 +55,7 @@ This fork adds local-network streaming on top of NX2Apple: the launcher and game
 - **Streaming card** in Settings → General: detects [Sunshine](https://github.com/LizardByte/Sunshine) (bundled location, `/Applications`, or `~/Applications`), shows install guidance when missing, starts/stops the host, opens the pairing page (`https://localhost:47990`), and shows the Mac's LAN IP for manual pairing.
 - Sunshine stays a separate helper process (not bundled, not modified); first launch needs Screen Recording, Local Network and System Audio permissions. Use Sunshine 2026.914 or newer, LAN only, do not port-forward.
 - Client defaults: 1080p60, HEVC, 40 Mbps, HDR off. Controller input return on macOS needs a virtual gamepad driver (Sunshine's Virtual HID Broker or an OpenJoystickDriver-based fork); audio/video streaming works without it.
+- Moonlight streaming is built into the shared iOS/tvOS launcher app (the DmShell container every built game installs into), not per game and not a separate app. Updating that one app updates streaming, and game data in its container is preserved. Because Moonlight is GPL-3.0, distributing the shared launcher app with Moonlight inside is subject to GPL-3.0.
 - Fixes are recorded in [CHANGELOG-STREAMING.md](CHANGELOG-STREAMING.md) as they happen.
 
 ## What NX2Apple is
