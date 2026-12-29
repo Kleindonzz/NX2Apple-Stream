@@ -4,6 +4,8 @@ NX2Apple-Stream 新增串流功能的每次修复、变更都记录在这里，�
 
 ## 2026-12-29
 
+- 脚本执行位修复与本地编译发布：frontend/tools/bundle_sunshine.sh 与 frontend/tools/check_bundle.sh 的 git mode 由 100644 改为 100755（ae9ddb7，Codespaces 终端 git update-index --chmod=+x 提交），workflow 直接调用不再 permission denied（此前靠打包前 chmod 绕过）。remove 修复（120b919）在 jianhui Mac self-hosted 本地编译验证成功：Build the NX2Apple app (macOS) #51（run 52518369165）。Release v2026.12.29-2028 发布。未真机验证项不变：内置 Sunshine 配对、连接直达游戏库、大屏焦点/手柄、真实串流画面声音（transport 仍占位落 coreUnavailable）。
+
 - 修复真机 iOS 构建 MoonlightCore 编译失败（jielun）：StreamingCore.removeHosts 用的 savedHosts.remove(atOffsets:) 是 SwiftUI 的 RangeReplaceableCollection 扩展，MoonlightCore 只 import Foundation/Network/Combine，Xcode 27.2 报 no exact matches in call to instance method 'remove'。改 IndexSet 降序手动 remove(at:) 删除，不引 SwiftUI，行为不变（多选删除、持久化、选中主机被删清选中并回 idle），补 MoonlightCoreTests 回归测试。全仓复查 remove(atOffsets:)/move(fromOffsets:) 仅此一处，ShellUI 的 onDelete 调用方不受影响。Linux 未编译未真机验证，待集成后 jianhui Mac self-hosted 编译验证。
 
 - 四项队列集成收尾与发布（main `ee0ce74`）：Patch queue 与 Qt front end 已在云端转绿（tests run 52487378985，Patch queue 既有失败修复、Qt i18n 键排序修复均生效）；libexpat 2.11.0 与 OpenSSL Apache-2.0 LICENSE 补齐，Moonlight C 核心启用（Pairing.c 编译、配对入口链接，尚无调用方）；预编译依赖切片不入仓，改构建时由 fetch_moonlight_deps.py 拉取钉 sha256 的 moonlight-apple-deps v4 包组装。self-hosted runner（jianhui-mac）workflow 适配：跳过 setup-python 用系统 python3、pip 改 --user --break-system-packages（Homebrew Python externally-managed）、DEVELOPER_DIR 改用本机 xcode-select 本地 Xcode、打包前 chmod bundle 脚本。新建线上 workflow build-mac-app-online.yml（hosted runner），首跑成功（run 52503346764）。Release v2026.12.29-1903 发布：NX2Apple-macOS-arm64.zip（约 250MB）。GPL-3.0 分发约束不变（公开仓库源码+Release 链接 commit+app 内 LICENSE）。未真机验证：内置 Sunshine 配对、连接直达游戏库、大屏焦点/手柄导航、真实串流画面声音（transport 仍占位落 coreUnavailable，真实配对流程与解码渲染未接）。
