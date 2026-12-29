@@ -1,0 +1,62 @@
+name: Publish macOS Release from artifact
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag, e.g. v2026.12.29-1350'
+        required: true
+        type: string
+      run_id:
+        description: 'Build run id holding the NX2Apple-macOS-arm64 artifact'
+        required: true
+        default: '52439409492'
+        type: string
+      target_sha:
+        description: 'Commit the tag points at'
+        required: true
+        default: '13fdf3724636e4d112f7b3ad7008022edd028d86'
+        type: string
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: NX2Apple-macOS-arm64
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: artifact
+      - name: Create release with the app zip from the artifact
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+          RUN_ID: ${{ inputs.run_id }}
+          TARGET_SHA: ${{ inputs.target_sha }}
+        run: |
+          set -euo pipefail
+          find artifact -type f -ls
+          APP_ZIP="$(find artifact -name 'NX2Apple-macOS-arm64.zip' -type f | head -n 1)"
+          test -n "$APP_ZIP"
+          ls -lh "$APP_ZIP"
+          cat > notes.md <<NOTES
+          ## 局域网串流
+
+          - 启动台内置 Sunshine 主机管理：设置 → 常规新增串流卡片，可检测 Sunshine 安装位置、启停主机、打开配对页、显示局域网 IP；未安装时给出安装与权限引导。
+          - 手机/电视端配合 NXStream（iOS/tvOS）配对串流：游戏在 Mac 上运行，画面声音串到手机/电视，手柄可连手机/电视回传控制，或直连 Mac、客户端只串音视频。
+          - 本版由 GitHub Actions「Build the NX2Apple app (macOS)」#6 编译（main 13fdf37）：https://github.com/Kleindonzz/NX2Apple-Stream/actions/runs/52439409492
+          - 串流真机验证待进行。
+          - 修复与变更记录：https://github.com/Kleindonzz/NX2Apple-Stream/blob/main/CHANGELOG-STREAMING.md
+          - App 为 ad-hoc 签名，首次打开请右键 → 打开。
+          NOTES
+          gh release create "$TAG" "$APP_ZIP" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$TARGET_SHA" \
+            --title "NX2Apple-Stream $TAG" \
+            --notes-file notes.md
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url,tagName,name,assets
