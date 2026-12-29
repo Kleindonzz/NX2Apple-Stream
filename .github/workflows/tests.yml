@@ -132,7 +132,7 @@ jobs:
 
   tool-tests:
     name: Tool tests
-    runs-on: xcode-27
+    runs-on: [self-hosted, macOS, ARM64]
     needs: [stack, changes]
     if: ${{ !cancelled() && (needs.stack.result != 'success' || needs.stack.outputs.is_tip == 'true') && (needs.changes.result != 'success' || needs.changes.outputs.engine == 'true') }}
     timeout-minutes: 25   # upstream 0b5fd60 has 260 test files here, a full run takes about 17 minutes
@@ -387,7 +387,7 @@ jobs:
 
   build:
     name: Build check (Mac host, gfx tests, iOS sources)
-    runs-on: xcode-27
+    runs-on: [self-hosted, macOS, ARM64]
     needs: [stack, changes]
     if: ${{ !cancelled() && (needs.stack.result != 'success' || needs.stack.outputs.is_tip == 'true') && (needs.changes.result != 'success' || needs.changes.outputs.engine == 'true') }}
     timeout-minutes: 60
@@ -414,6 +414,9 @@ jobs:
         run: |
           find dm/host/gen/vpx -name '*.o' -exec touch {} +
           find dm/host/gen/vpx -name '*.a' -exec touch {} +
+      - name: Fetch Moonlight deps
+        working-directory: .
+        run: python3 frontend-ios/tools/fetch_moonlight_deps.py
       - name: Mac host for three profiles (Vulkan, NVN, OpenGL)
         run: |
           set -o pipefail
@@ -451,7 +454,7 @@ jobs:
     name: Mac launcher (frontend, swift test)
     needs: [stack, changes]
     if: ${{ !cancelled() && (needs.stack.result != 'success' || needs.stack.outputs.is_tip == 'true') && (needs.changes.result != 'success' || needs.changes.outputs.launcher == 'true') }}
-    runs-on: xcode-27
+    runs-on: [self-hosted, macOS, ARM64]
     # Pull requests build debug once and run ~1,700 XCTest cases (~21m). Pushes to main also run `swift build -c release` (~9m) first, which can exceed 30m.
     timeout-minutes: 45
     steps:
@@ -527,7 +530,7 @@ jobs:
   # so one run still shows every failure, and the job fails if any step did. Only the engine-based steps depend on the sync step.
   engine-checks:
     name: Host tests, iOS shell package and unsigned iOS app
-    runs-on: xcode-27
+    runs-on: [self-hosted, macOS, ARM64]
     needs: [stack, changes]
     if: ${{ !cancelled() && (needs.stack.result != 'success' || needs.stack.outputs.is_tip == 'true') && (needs.changes.result != 'success' || needs.changes.outputs.engine == 'true') }}
     timeout-minutes: 60
@@ -557,6 +560,9 @@ jobs:
           find dm/host/gen/vpx -name '*.a' -exec touch {} +
       # The views, the host layer (catalogue from embedded frameworks, the engine launch plan, settings, bookmarks) and the
       # controller mapping, on the Mac. The language-row contract test reads the synced engine. The UI tests need a Simulator and stay local.
+      - name: Fetch Moonlight deps
+        working-directory: .
+        run: python3 frontend-ios/tools/fetch_moonlight_deps.py
       - name: iOS shell package (frontend-ios, swift test)
         if: ${{ !cancelled() && steps.sync.outcome == 'success' }}
         working-directory: frontend-ios
