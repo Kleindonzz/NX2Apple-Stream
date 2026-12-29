@@ -4,6 +4,7 @@ NX2Apple-Stream 新增串流功能的每次修复、变更都记录在这里，�
 
 ## 2026-12-29
 
+- 发布 Release [v2026.12.29-1346](https://github.com/Kleindonzz/NX2Apple-Stream/releases/tag/v2026.12.29-1346)：附件 NX2Apple-macOS-arm64.zip（189 MB，ad-hoc 签名），取自「Build the NX2Apple app (macOS)」#6（main 13fdf37）artifact；串流真机验证待进行。新增手动 workflow `publish-mac-release.yml`，从指定 build run 的 artifact 取 app zip 建 Release（浏览器无法解 artifact 内层 zip，改走 runner 发布）。
 - 修復 Streaming Tests 全量測試 26 個失敗：23 個 stream.* 串流字串補德文、法文翻譯（stream.status 為 Sunshine 專名，加入德/法未翻譯允許清單）；新 View StreamingCard 納入 gallery coverage（settings scene），COVERAGE.md 更新為 246 of 256。
 - 合并 Dependabot PR #1：内置 Python 依赖 pycryptodome 4.7.0 → 4.8.0（仅 requirements.txt 版本与哈希）。
 
