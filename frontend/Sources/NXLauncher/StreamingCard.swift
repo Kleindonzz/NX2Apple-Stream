@@ -58,6 +58,15 @@ package struct StreamingCard: View {
         }
     }
 
+    private var pairResultDot: Color? {
+        switch store.pairOutcome {
+        case .idle: return nil
+        case .working: return LauncherPalette.building
+        case .paired: return LauncherPalette.ready
+        case .pinRejected, .authFailed, .credentialsMissing, .unreachable: return LauncherPalette.danger
+        }
+    }
+
     package var body: some View {
         CardGroup(loc.t("stream.title"), footnote: loc.t("stream.note")) {
             CardRow(loc.t("stream.status"), detail: statusText,
@@ -69,15 +78,14 @@ package struct StreamingCard: View {
                     .padTarget("set.streamRefresh", scope: "main", enabled: !store.busy) { store.refresh() }
             }
             CardDivider()
-            CardRow(loc.t("stream.displayMode"), detail: loc.t("stream.displayModeHint")) {
-                Picker("", selection: $store.displayMode) {
-                    Text(loc.t("stream.displayMode.auto")).tag(StreamDisplayMode.auto)
-                    Text(loc.t("stream.displayMode.tv")).tag(StreamDisplayMode.tv)
-                    Text(loc.t("stream.displayMode.ios")).tag(StreamDisplayMode.ios)
-                    Text(loc.t("stream.displayMode.off")).tag(StreamDisplayMode.off)
+            CardRow(loc.t("stream.displayMode"), detail: loc.t("stream.displayModeHint"),
+                    detail2: store.displayMode == .auto ? loc.t("stream.displayModeAutoHint") : "") {
+                LauncherSegmented(options: StreamDisplayMode.allCases.map { ($0.rawValue, loc.t("stream.displayMode." + $0.rawValue)) },
+                                  selection: store.displayMode.rawValue) { raw in
+                    if let mode = StreamDisplayMode(rawValue: raw) { store.displayMode = mode }
                 }
-                .labelsHidden()
-                .frame(width: 180)
+                .compactFrame(minWidth: 340)
+                .accessibilityLabel(loc.t("stream.displayMode"))
             }
             if store.startFailed {
                 CardDivider()
@@ -120,7 +128,15 @@ package struct StreamingCard: View {
                             .textFieldStyle(.roundedBorder)
                             .frame(width: 80)
                             .disableAutocorrection(true)
-                            .onSubmit { if pinValid { store.pair(pin: pin) } }
+                            .disabled(store.busy)
+                            .onChange(of: pin) { value in
+                                // Digits only, at most four: pasted text is cleaned the same way,
+                                // and a complete PIN pairs at once instead of waiting for the button.
+                                let cleaned = String(value.filter(\.isNumber).prefix(4))
+                                if cleaned != value { pin = cleaned }
+                                if cleaned.count == 4 && !store.busy { store.pair(pin: cleaned) }
+                            }
+                            .onSubmit { if pinValid && !store.busy { store.pair(pin: pin) } }
                         Button(loc.t("stream.pair")) { store.pair(pin: pin) }
                             .disabled(store.busy || !pinValid)
                             .padTarget("set.streamPair", scope: "main",
@@ -129,7 +145,15 @@ package struct StreamingCard: View {
                 }
                 if let pairResultText {
                     CardDivider()
-                    CardRow(loc.t("stream.pairResult"), detail: pairResultText) { EmptyView() }
+                    CardRow(loc.t("stream.pairResult"), detail: pairResultText, dot: pairResultDot) {
+                        switch store.pairOutcome {
+                        case .working: DSSpinner()
+                        case .paired: Image(systemName: "checkmark.circle.fill").foregroundStyle(LauncherPalette.ready)
+                        case .pinRejected, .authFailed, .credentialsMissing, .unreachable:
+                            Image(systemName: "xmark.circle.fill").foregroundStyle(LauncherPalette.danger)
+                        case .idle: EmptyView()
+                        }
+                    }
                 }
                 CardDivider()
                 CardRow(loc.t("stream.pairing"), detail: loc.t("stream.pairingHint")) {
@@ -144,26 +168,32 @@ package struct StreamingCard: View {
                 }
             }
             CardDivider()
+            // Entry only: target choice, device refresh and build/install live on the build page,
+            // so this card stays the host settings and the page owns the client build.
             CardRow(loc.t("stream.appleTV"), detail: store.appleTVs.isEmpty
                         ? loc.t("stream.appleTVHint") : store.appleTVs.joined(separator: "\n"),
                     detail2: appleTVStatusText) {
-                HStack(spacing: 8) {
-                    Picker("", selection: $store.clientTarget) {
-                        Text("iOS").tag(SunshineStore.ClientTarget.ios)
-                        Text("Apple TV").tag(SunshineStore.ClientTarget.tvos)
-                    }
-                    .labelsHidden()
-                    .frame(width: 120)
-                    Button(loc.t("stream.refresh")) { store.refreshAppleTVs() }
-                    Button(loc.t("stream.appleTVPage")) { appleTVPageOpen = true }
-                }
+                Button(loc.t("stream.appleTVPage")) { appleTVPageOpen = true }
+                    .padTarget("set.streamAppleTVPage", scope: "main") { appleTVPageOpen = true }
             }
+            // Placeholders for host data the UI cannot show yet (paired clients, Sunshine
+            // permissions, the active session): the rows name what is coming and stay disabled
+            // until the host interface lands, instead of inventing state here.
+            CardDivider()
+            CardRow(loc.t("stream.pairedClients"), detail: loc.t("stream.waitingInterface")) { EmptyView() }
+            CardDivider()
+            CardRow(loc.t("stream.permissions"), detail: loc.t("stream.waitingInterface")) { EmptyView() }
+            CardDivider()
+            CardRow(loc.t("stream.activeSession"), detail: loc.t("stream.waitingInterface")) { EmptyView() }
             if let address = store.lanAddress {
                 CardDivider()
                 CardRow(loc.t("stream.address"), detail: address, detail2: loc.t("stream.addressHint")) { EmptyView() }
             }
         }
         .onAppear { store.refresh() }
+        .onChange(of: store.pairOutcome) { outcome in
+            if outcome == .pinRejected { pin = "" }
+        }
         .sheet(isPresented: $appleTVPageOpen) {
             AppleTVBuildView(store: store).environmentObject(loc)
         }

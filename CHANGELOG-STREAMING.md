@@ -4,6 +4,8 @@ NX2Apple-Stream 新增串流功能的每次修复、变更都记录在这里，�
 
 ## 2026-12-29
 
+- 串流设置卡 UI 收尾（zhou，纯 UI 未碰主机/Moonlight 核心）：PIN 输入只留数字、粘贴自动清洗、输满 4 位自动配对、配对码被拒后清空重试；配对结果行加状态点与图标区分成功/失败/进行中；显示模式改启动台分段控件并明示自动目前按电视大屏呈现；Apple TV 区收敛为构建页入口，构建目标选择与刷新移到构建页；已配对客户端、Sunshine 权限、正在串流的客户端三行占位等主机接口。新增文案中/英/德/法齐全。无 Mac 未编译未真机验证，待云编译与真机确认。
+
 - Apple TV 方向纠正：Apple TV 不传输游戏数据、不构建游戏；macOS 启动台新增专门的 tvOS 启动台构建页（串流卡片进入），构建并签名安装含 Moonlight 的 tvOS 启动台到 Apple TV，游戏与数据留在 Mac、电视只串流游戏库。iOS 维持官方每次构建签名安装启动台+传数据链路，Moonlight 随每次构建编入。
 
 - 官方链路确认与修正方向：官方每次构建游戏走 Route C 共用启动台链路（frontend/Sources/NXCore/ShellInstall.swift）：build_shell.sh 生成 DmShell 工程并链接 frontend-ios 的 ShellUI/ShellControllers/ShellHost，xcodebuild 用 Apple 账号团队签名，devicectl 覆盖安装（保留 Documents），再传输游戏数据。Moonlight 串流页在 ShellUI 内，因此每次构建签名重装启动台都会一起编进去，不会被覆盖；macOS 侧卡片的 iOS/tvOS 构建入口只是配合状态/检测，不替代官方链路。project-shell.yml 增加 _nvstream._tcp Bonjour 声明与 DmShellTV tvOS target（同一 ShellUI 包扩展，游戏 framework 为 iOS 构建不进 tvOS，tvOS 先串流页直达 Mac 游戏库）。

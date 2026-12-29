@@ -27,6 +27,16 @@ package struct AppleTVBuildView: View {
             Text(loc.t("stream.appleTVPageNote"))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Text(loc.t("stream.clientTarget"))
+                Spacer()
+                LauncherSegmented(options: [("ios", "iOS"), ("tvos", "Apple TV")],
+                                  selection: store.clientTarget.rawValue) { raw in
+                    if let target = SunshineStore.ClientTarget(rawValue: raw) { store.clientTarget = target }
+                }
+                .compactFrame(minWidth: 220)
+                .accessibilityLabel(loc.t("stream.clientTarget"))
+            }
             GroupBox(loc.t("stream.appleTVDevices")) {
                 if store.appleTVs.isEmpty {
                     Text(loc.t("stream.appleTVHint"))
@@ -51,10 +61,7 @@ package struct AppleTVBuildView: View {
                 Button(loc.t("stream.refresh")) { store.refreshAppleTVs() }
                 Spacer()
                 if store.busy { DSSpinner() }
-                Button(loc.t("stream.appleTVBuild")) {
-                    store.clientTarget = .tvos
-                    store.buildInstallAppleTV()
-                }
+                Button(loc.t("stream.appleTVBuild")) { store.buildInstallAppleTV() }
                 .disabled(store.busy)
                 .keyboardShortcut(.defaultAction)
             }
