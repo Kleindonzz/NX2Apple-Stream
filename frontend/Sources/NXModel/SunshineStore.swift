@@ -41,6 +41,10 @@ import NXCore
     /// The external install's web account, typed in the card and kept in the Keychain.
     @Published package var username = ""
     @Published package var password = ""
+    /// How the library presents while streaming (TV big screen, iOS style, auto, off), remembered.
+    @Published package var displayMode: StreamDisplayMode {
+        didSet { UserDefaults.standard.set(displayMode.rawValue, forKey: "stream.displayMode") }
+    }
 
     private let host: SunshineHosting
     private let credentials: SunshineCredentialStoring
@@ -55,6 +59,7 @@ import NXCore
         self.credentials = credentials
         self.launcherPath = launcherPath
         self.openURL = openURL
+        displayMode = StreamDisplayMode(rawValue: UserDefaults.standard.string(forKey: "stream.displayMode") ?? "") ?? .auto
         if let saved = credentials.load(), !saved.managed {
             username = saved.username
             password = saved.password

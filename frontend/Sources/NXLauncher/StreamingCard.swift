@@ -60,6 +60,17 @@ package struct StreamingCard: View {
                     .disabled(store.busy)
                     .padTarget("set.streamRefresh", scope: "main", enabled: !store.busy) { store.refresh() }
             }
+            CardDivider()
+            CardRow(loc.t("stream.displayMode"), detail: loc.t("stream.displayModeHint")) {
+                Picker("", selection: $store.displayMode) {
+                    Text(loc.t("stream.displayMode.auto")).tag(StreamDisplayMode.auto)
+                    Text(loc.t("stream.displayMode.tv")).tag(StreamDisplayMode.tv)
+                    Text(loc.t("stream.displayMode.ios")).tag(StreamDisplayMode.ios)
+                    Text(loc.t("stream.displayMode.off")).tag(StreamDisplayMode.off)
+                }
+                .labelsHidden()
+                .frame(width: 180)
+            }
             if store.startFailed {
                 CardDivider()
                 CardRow(loc.t("stream.failed"), detail: loc.t("stream.failedHint")) { EmptyView() }

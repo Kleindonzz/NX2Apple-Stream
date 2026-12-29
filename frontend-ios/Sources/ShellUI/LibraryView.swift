@@ -70,6 +70,7 @@ public struct LibraryView: View {
     @State var activityLogOpen: Bool
     @State var controllersOpen: Bool
     @State var playersOpen: Bool = false
+    @State var streamingOpen: Bool = false
     /// The game whose How to fix or How to update explanation is open.
     @State var helpGameID: String?
     /// The game whose save-backup restore confirmation is open, and its backup timestamp label.
@@ -228,6 +229,15 @@ public struct LibraryView: View {
                         .allowsHitTesting(!menuPresented)
                         .accessibilityHidden(menuPresented)
                 }
+                if !menuPresented {
+                    Button { streamingOpen = true } label: {
+                        Label("串流", systemImage: "tv.and.mediabox")
+                            .padding(.horizontal, 14).padding(.vertical, 10)
+                            .background(.ultraThinMaterial, in: Capsule())
+                    }
+                    .padding(16)
+                    .frame(width: width, height: geometry.size.height, alignment: .bottomTrailing)
+                }
                 if !menuPresented, let signingWarning {
                     SigningWarningBanner(warning: signingWarning, onDismiss: onDismissSigningWarning)
                         .padding(.horizontal, 16)
@@ -237,6 +247,7 @@ public struct LibraryView: View {
 
             }
             .coordinateSpace(name: "shell")
+            .sheet(isPresented: $streamingOpen) { StreamingView() }
             .sheet(isPresented: Binding(get: { menuPresented }, set: { if !$0 { dismissMenus() } }), onDismiss: runPendingMenuAction) {
                 menuSheet
                     #if os(iOS)

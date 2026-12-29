@@ -150,6 +150,13 @@ package enum StreamingPresent {
     package static let notification = Notification.Name(distributedName)
 }
 
+/// How the library presents while streaming. Auto uses the TV layout when a client opens the
+/// launcher (the client type is not visible to the host yet); the setting can force either layout
+/// or turn the overlay off.
+package enum StreamDisplayMode: String, CaseIterable, Sendable {
+    case auto, tv, ios, off
+}
+
 package enum SunshineFailure: Error, Equatable {
     case launchRefused(Int32)
 }

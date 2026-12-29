@@ -200,8 +200,18 @@ struct LauncherView: View {
             && !updates.showUpdateSheet && launchError == nil && library.error == nil
     }
 
+    @State var streamOverlay = false
+
     var body: some View {
         launcherBody
+        .overlay {
+            if streamOverlay {
+                StreamingLibraryView(games: library.games,
+                                     mode: stores.sunshine.displayMode == .ios ? .ios : .tv,
+                                     onPlay: { primaryAction($0) },
+                                     onExit: { streamOverlay = false })
+            }
+        }
         .overlay(alignment: .top) {
             if !controllerSheet, let toast = consoleDriver.state.toast { ConsoleToastView(toast: toast) }
         }
@@ -367,6 +377,7 @@ struct LauncherView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: StreamingPresent.notification)) { _ in
             page = .library   // a streaming client opened the launcher: the stream shows the game library
+            if stores.sunshine.displayMode != .off { streamOverlay = true }
         }
         .onReceive(BuildNotifier.shared.$route) { route in   // a clicked build notification
             guard let route else { return }
