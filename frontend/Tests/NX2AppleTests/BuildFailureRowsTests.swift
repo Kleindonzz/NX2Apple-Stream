@@ -129,6 +129,13 @@ import NXModel
         XCTAssertEqual(cf?.kind, .compileError)
         XCTAssertEqual(cf?.lines, ["/src/Foo.swift:12:5: error: cannot find 'bar' in scope"])
         XCTAssertEqual(BuildFailureClassifier.xcodeBuildFailure(in: compile)?.category, .compile)
+        // The real-device re-sign that stopped on MoonlightCore's async unlock
+        // errors: a compile failure, never a re-signing failure
+        let unlock = "/src/MoonlightHTTP.swift:391:18: error: instance method 'unlock' is unavailable from asynchronous contexts\n"
+            + "/src/MoonlightPairing.swift:623:14: error: instance method 'unlock' is unavailable from asynchronous contexts\n"
+            + "The following build commands failed:\n\tSwiftCompile normal arm64\n(3 failures)"
+        XCTAssertEqual(BuildFailureClassifier.xcodeBuildFailure(in: unlock)?.category, .compile)
+        XCTAssertEqual(BuildFailureClassifier.classifyInstall(.sign, error: unlock, teamListed: true)?.kind, .compileError)
         let cert = "error: Signing certificate \"Apple Development: X\" has expired"
         XCTAssertEqual(BuildFailureClassifier.classifyInstall(.sign, error: cert, teamListed: true)?.kind, .certificateError)
         let sign = "error: Command CodeSign failed with a nonzero exit code"

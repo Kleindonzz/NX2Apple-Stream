@@ -115,8 +115,25 @@ extension BuildStore {
                                 }
                                 return
                             }
-                            self.doneNote = String(format: self.t("dev.resignFailed"), error)
-                            self.noteInstallFailure(.sign, error: error)
+                            // xcodebuild compiles before it signs, and a re-sign
+                            // recompiles when the shell sources changed, so a
+                            // compile error here is not a re-signing failure.
+                            // Classify the run's full output (the tool's last
+                            // error line alone may not carry the category) and
+                            // name the real one, like ShellInstall does.
+                            if let xcode = BuildFailureClassifier.xcodeBuildFailure(in: runOutput) {
+                                switch xcode.category {
+                                case .compile:
+                                    self.doneNote = String(format: self.t("dev.compileFailed"), xcode.summary)
+                                case .certificate:
+                                    self.doneNote = String(format: self.t("dev.certificateFailed"), xcode.summary)
+                                case .signing:
+                                    self.doneNote = String(format: self.t("dev.resignFailed"), xcode.summary)
+                                }
+                            } else {
+                                self.doneNote = String(format: self.t("dev.resignFailed"), error)
+                            }
+                            self.noteInstallFailure(.sign, error: runOutput)
                             self.running = false
                             then?(); return
                         }

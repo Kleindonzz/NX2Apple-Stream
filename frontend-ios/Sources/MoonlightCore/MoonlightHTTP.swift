@@ -386,9 +386,10 @@ public final class LimelightTransport: MoonlightTransport, @unchecked Sendable {
         // Client identity: generate once, keep in the Keychain, and cache
         // it in memory so a store failure neither stops pairing before
         // getservercert nor mints a fresh certificate on every retry.
-        lock.lock()
-        let cached = cachedIdentity
-        lock.unlock()
+        // NSLock.lock/unlock are unavailable from async contexts (Swift 6);
+        // withLock is the synchronous scoped form and keeps the same mutual
+        // exclusion without holding the lock across a suspension point.
+        let cached = lock.withLock { cachedIdentity }
         var identity = store.loadIdentity() ?? cached
         if identity == nil {
             guard var generated = PairingCoreFactory.generateIdentity() else {
@@ -410,9 +411,7 @@ public final class LimelightTransport: MoonlightTransport, @unchecked Sendable {
             emit(.failed(.pairingUnavailable))
             return
         }
-        lock.lock()
-        cachedIdentity = identity
-        lock.unlock()
+        lock.withLock { cachedIdentity = identity }
         // The stored identity's uniqueId is authoritative once an identity
         // exists; never silently swap it under the paired certificate.
         let effectiveUniqueId = identity.uniqueId

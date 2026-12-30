@@ -618,9 +618,9 @@ public final class PairingHTTPExecutor: @unchecked Sendable {
         let pinPem = pinnedServerCertPem ?? request.unverifiedCertPem
         delegate.pinnedServerCertDer = pinPem.flatMap { PairingPEM.derData(fromPem: $0) }
         delegate.certificateMismatch = false
-        lock.lock()
-        cancelRequested = false
-        lock.unlock()
+        // withLock, not lock/unlock: the latter are unavailable from async
+        // contexts in Swift 6, and this send() is async.
+        lock.withLock { cancelRequested = false }
         // Cancellation must reach the URLSession task itself: the
         // getservercert request blocks for up to 180 seconds, and a
         // restarted exchange (PIN regeneration, retry) must not leave the
@@ -646,10 +646,10 @@ public final class PairingHTTPExecutor: @unchecked Sendable {
                     }
                     continuation.resume(returning: data ?? Data())
                 }
-                lock.lock()
-                currentTask = task
-                let shouldCancel = cancelRequested || Task.isCancelled
-                lock.unlock()
+                let shouldCancel = lock.withLock {
+                    currentTask = task
+                    return cancelRequested || Task.isCancelled
+                }
                 if shouldCancel { task.cancel() }
                 task.resume()
             }
