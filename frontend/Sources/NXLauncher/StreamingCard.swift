@@ -70,10 +70,20 @@ package struct StreamingCard: View {
 
     /// Sunshine's TCC grants belong to its own bundle and cannot be queried from here,
     /// so all three read unknown until a real source exists (never shown as granted).
-    private var permissionsUnknown: Bool {
-        store.permissions.screenRecording == .unknown
-            && store.permissions.localNetwork == .unknown
-            && store.permissions.accessibility == .unknown
+    private func permissionText(_ value: SunshinePermission) -> String {
+        switch value {
+        case .granted: return loc.t("stream.permGranted")
+        case .denied: return loc.t("stream.permDenied")
+        case .unknown: return loc.t("stream.permissionsUnknown")
+        }
+    }
+
+    private func permissionDot(_ value: SunshinePermission) -> Color? {
+        switch value {
+        case .granted: return LauncherPalette.ready
+        case .denied: return LauncherPalette.danger
+        case .unknown: return LauncherPalette.building
+        }
     }
 
     private var pinValid: Bool {
@@ -247,11 +257,21 @@ package struct StreamingCard: View {
                 }
             }
             CardDivider()
-            CardRow(loc.t("stream.permissions"),
-                    detail: permissionsUnknown
-                        ? loc.t("stream.permissionsUnknown") : loc.t("stream.permissionsOther"),
-                    detail2: permissionsUnknown ? loc.t("stream.permissionsUnknownHint") : "",
-                    dot: permissionsUnknown ? LauncherPalette.building : nil) { EmptyView() }
+            CardRow(loc.t("stream.permissions"), detail: loc.t("stream.permissionsHint")) {
+                Button(loc.t("stream.permOpenSettings")) { store.openPermissionSettings() }
+            }
+            CardDivider()
+            CardRow(loc.t("stream.permScreen"),
+                    detail: permissionText(store.permissions.screenRecording),
+                    dot: permissionDot(store.permissions.screenRecording)) { EmptyView() }
+            CardDivider()
+            CardRow(loc.t("stream.permLocalNetwork"),
+                    detail: permissionText(store.permissions.localNetwork),
+                    dot: permissionDot(store.permissions.localNetwork)) { EmptyView() }
+            CardDivider()
+            CardRow(loc.t("stream.permSystemAudio"),
+                    detail: permissionText(store.permissions.systemAudio),
+                    dot: permissionDot(store.permissions.systemAudio)) { EmptyView() }
             CardDivider()
             CardRow(loc.t("stream.activeSession"),
                     detail: sessionText, dot: sessionDot) { EmptyView() }

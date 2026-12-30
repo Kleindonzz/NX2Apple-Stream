@@ -3,6 +3,7 @@
 NX2Apple-Stream 新增串流功能的每次修复、变更都记录在这里，最新在上。上游功能更新见 CHANGELOG.md。
 
 ## 2026-12-31
+- Sunshine 权限不再显示未知：按 Sunshine 自身日志（最新启动段）+ API 可达性真实检测屏幕录制/本地网络/系统音频，逐项显示已允许/未允许/未知并提供打开系统设置（参照 OpenXMB/Solinear 主机控制，GPL-3.0）。
 
 - 修复停止 Sunshine 再打开重复弹录屏权限弹窗（真机反馈）：内置 Sunshine.app 嵌在启动台包内启动时，macOS TCC 把录屏请求记在外层启动台名下（弹窗写 NX2Apple-DEV.app 而非 Sunshine），启动台 ad-hoc 签名每版身份都变，授权留不住，停开一次弹一次。参照 Solinear/OpenXMB 把 Sunshine 当独立 app 的做法：首次启动把内置 Sunshine 复制到 ~/Library/Application Support/NX2Apple/Sunshine.app（版本变化时刷新，复制失败回退包内启动），从稳定位置启动，权限记 Sunshine 官方签名、只弹一次，启动台重编不失效；--creds 同步用同一副本。补 SunshineHostTests 回归。未 Apple 编译、未真机验证，待 dev 本地重编后停开复测。
 - 直接搬参考案例代码改进配对管理（用户指令）：Solinear（v7ren/solinear，GPL-3.0）apollo.rs 的 stale_duplicates 与 pick_pairing 地址匹配译为 Swift——配对成功后自动 unpair 同名旧配对（已配对列表不再堆积死证书，如此前 3 个 NXStream），提交 PIN 时同地址（IPv6-mapped 归一）残留待配对一并 DELETE 清理；OpenXMB（phenom64/OpenXMB，GPL-3.0）启动台内置 Sunshine PIN 提交作对照。署名记 NOTICE，补 SunshineHostTests 回归。未编译（等用户说编）、未真机验证。

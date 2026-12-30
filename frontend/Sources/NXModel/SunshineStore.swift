@@ -118,6 +118,10 @@ import NXCore
             // runs only activates the running one.
             let path = found.1 ? (found.3 ?? found.0) : found.0
             apply(path: path, running: found.1, address: found.2)
+            permissions = await Task.detached {
+                SunshinePermissions.fromLog(Self.sunshineLogTail(), running: found.1,
+                                            apiReachable: false)
+            }.value
             registerLauncherAppIfNeeded()
         }
     }
@@ -126,6 +130,27 @@ import NXCore
     /// credentials of the matching kind. Registration used to run only from start() and after
     /// pairing in the card, so a Sunshine that was already running (started by hand, or paired
     /// through its web page) never got the entry and the client saw only Desktop/Steam.
+    /// Tail of Sunshine's log (bundled copy's isolated HOME first, then the
+    /// external install's), the source for real permission detection.
+    private nonisolated static func sunshineLogTail() -> String {
+        let home = NSHomeDirectory()
+        let candidates = [
+            home + "/Library/Application Support/NX2Apple/SunshineHome/.config/sunshine/sunshine.log",
+            home + "/.config/sunshine/sunshine.log",
+        ]
+        for path in candidates {
+            if let handle = FileHandle(forReadingAtPath: path) {
+                defer { try? handle.close() }
+                let size = (try? handle.seekToEnd()) ?? 0
+                try? handle.seek(toOffset: size > 262_144 ? size - 262_144 : 0)
+                if let data = try? handle.readToEnd(), !data.isEmpty {
+                    return String(decoding: data, as: UTF8.self)
+                }
+            }
+        }
+        return ""
+    }
+
     private func registerLauncherAppIfNeeded() {
         guard state.isRunning, let path = state.path else {
             registeredKey = nil
@@ -142,6 +167,7 @@ import NXCore
                                                 body: nil, credentials: saved) {
                 pairedClients = SunshinePairedClient.list(from: data)
                 pairedClientsUnavailable = false
+                permissions = permissions.withLocalNetwork(.granted)
             } else {
                 pairedClientsUnavailable = true
             }
@@ -545,6 +571,10 @@ import NXCore
             }
             removingClientID = nil
         }
+    }
+
+    package func openPermissionSettings() {
+        openURL(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!)
     }
 
     package func openPairing() {

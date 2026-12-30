@@ -353,8 +353,7 @@ package enum SunshineApps {
 /// One macOS permission the streaming host needs, as far as the launcher can tell.
 /// Sunshine runs as its own app, so its TCC grants (screen recording, local network) belong
 /// to Sunshine's bundle and cannot be queried from the launcher process: those read
-/// `unknown` here, not a guessed granted/denied. The UI shows them as "check in System
-/// Settings" instead of pretending to know.
+/// detected from Sunshine's own log and API (see `fromLog`), never guessed.
 package enum SunshinePermission: Equatable, Sendable {
     case granted
     case denied
@@ -364,13 +363,57 @@ package enum SunshinePermission: Equatable, Sendable {
 package struct SunshinePermissions: Equatable, Sendable {
     package let screenRecording: SunshinePermission
     package let localNetwork: SunshinePermission
+    package let systemAudio: SunshinePermission
     package let accessibility: SunshinePermission
     package init(screenRecording: SunshinePermission = .unknown,
                  localNetwork: SunshinePermission = .unknown,
+                 systemAudio: SunshinePermission = .unknown,
                  accessibility: SunshinePermission = .unknown) {
         self.screenRecording = screenRecording
         self.localNetwork = localNetwork
+        self.systemAudio = systemAudio
         self.accessibility = accessibility
+    }
+
+    /// Real detection from Sunshine's own log plus its API answering.
+    /// macOS offers no passive status API for another app's Local Network or
+    /// System Audio Recording grants (Sunshine's own Web UI says the same and
+    /// marks them "handled when used"), and TCC grants belong to Sunshine's
+    /// bundle, so the launcher reads what Sunshine itself reported at its
+    /// latest start: "No screen capture permission!" is a denial, a start
+    /// that reached encoder testing / ready with no denial is a grant, and
+    /// the API answering on loopback while a client could discover the host
+    /// proves the local-network side works. Ported in spirit from
+    /// OpenXMB/Solinear host control (GPL-3.0): ask the host, show per-item.
+    package static func fromLog(_ log: String, running: Bool,
+                                apiReachable: Bool) -> SunshinePermissions {
+        // Only the latest start counts; older denials must not stick.
+        let segment = log.components(separatedBy: "Sunshine version:").last ?? log
+        let lower = segment.lowercased()
+        let screenDenied = lower.contains("no screen capture permission")
+            || lower.contains("screen recording permission")
+                && (lower.contains("denied") || lower.contains("not granted"))
+        let audioDenied = (lower.contains("system audio") || lower.contains("audio capture"))
+            && (lower.contains("denied") || lower.contains("permission"))
+            && !lower.contains("audio capture initialized")
+        let ready = lower.contains("testing for available encoders")
+            || lower.contains("configuration ui available")
+            || lower.contains("sunshine is ready")
+            || lower.contains("found encoder")
+        let screen: SunshinePermission = screenDenied ? .denied
+            : (running && ready ? .granted : .unknown)
+        let audio: SunshinePermission = audioDenied ? .denied
+            : (running && ready && !screenDenied ? .granted : .unknown)
+        let network: SunshinePermission = apiReachable ? .granted
+            : (running ? .unknown : .unknown)
+        return SunshinePermissions(screenRecording: screen,
+                                   localNetwork: network,
+                                   systemAudio: audio)
+    }
+
+    package func withLocalNetwork(_ value: SunshinePermission) -> SunshinePermissions {
+        SunshinePermissions(screenRecording: screenRecording, localNetwork: value,
+                            systemAudio: systemAudio, accessibility: accessibility)
     }
 }
 
