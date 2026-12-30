@@ -22,7 +22,6 @@ struct CoverFlowView: View, Equatable {
     var openHomeScreen: ((String) -> Void)? = nil
     var openCoverPicker: ((String) -> Void)? = nil
     var resetCover: ((String) -> Void)? = nil
-    var openStreaming: (() -> Void)? = nil
     @State private var scrollPosition = ScrollPosition()
     @State private var division: CGRect?
     private var divided: Bool { division != nil }
@@ -428,7 +427,6 @@ struct CoverFlowView: View, Equatable {
         let game = selected.game
         return ZStack(alignment: divided ? .leading : .center) {
                 let actions = GameLaunchActions(game: game, primary: { primary(selected) }, settings: openSettings,
-                                                streaming: openStreaming,
                                                 alignment: divided ? .leading : .center, transitionDuration: 0.18)
                 if obscured { actions.hidden() } else { actions }
             }

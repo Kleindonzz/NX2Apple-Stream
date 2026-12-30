@@ -4,6 +4,7 @@ NX2Apple-Stream 新增串流功能的每次修复、变更都记录在这里，�
 
 ## 2026-12-30
 
+- iOS 串流入口移至顶部（zhou，真机反馈，基线 dev 9c977e3）：串流键在各布局操作行里与游戏设置键重合，改为顶部工具栏、玩家选择器左侧的固定入口（streaming.open / lib.streaming 不变），竖屏底栏、横屏 Cover Flow、网格 dock、空库页的旧入口全部移除，不再重复；菜单呈现时禁用隐藏的行为保留，文案复用既有 Streaming 键。Linux 未 Apple 编译、未真机验证，待 dev 重编真机确认位置。
 - 真机 bug 1 修复（dev 6fa3709 基线）：Moonlight 真正接入 frontend-ios 构建——StreamingCore 默认 transport 改 LimelightTransport（此前 Unavailable 占位，页面落 coreUnavailable），isAvailable=true 先做真实 serverinfo 拉取、配对步仍诚实报 pairingUnavailable；project-shell.yml 的 DmShell/DmShellTV 显式依赖 MoonlightCore product，不只靠 ShellUI 传递链接。Linux 未 Apple 编译、未真机验证，待 dev CI 与真机确认。
 - 真机 bug 2/3 修复（dev 6fa3709 基线）：Apple TV 列表改 devicectl --json-output 解析，只收 tvOS 平台（此前纯文本过滤把 iPhone 也混入、整行当设备名致乱码），设备名用 deviceProperties.name；选中设备 id 传入 buildInstallAppleTV(selectedDeviceID:)，不再选了不生效。补 SunshineAppleTVTests。Linux 未 Apple 编译、未真机验证。
 - 修复真机串流五项（kk，基于 dev 6fa3709）：运行中的 Sunshine 若在另一份启动台副本里（如 /Applications/NX2Apple22.app），此前按当前包路径判为外部安装、查错 Keychain 槽，自动注册与已配对客户端列表被静默跳过，串流只进 Mac 桌面、设置显示暂无已配对；改为按包内布局识别内置副本。注册改为启动台启动即触发（不等打开设置），保存后回读 /api/apps 核验条目命令，失败清去重键待下次刷新重试；启动命令的直达通知间隔 1 秒发两次，启动台未运行时首次通知不再丢失。已配对列表读不到（无可用凭据或 API 拒绝）明示暂时读不到，不再误报暂无，文案中英德法齐全。串流显示模式改即时生效：关关闭游戏库浮层，选布局且 Sunshine 运行中即呈现，不再只在客户端打开启动台时读一次。Sunshine 权限仍如实未知（其 TCC 授权启动台查不到，不假装已授权）。补 SunshineHostTests 两例回归。Linux 无 Apple 工具链未编译，本地化键测试 15 项通过，Swift 编译与真机复测待 dev CI 与 jianhui Mac 确认。

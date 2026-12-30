@@ -222,16 +222,15 @@ public struct LibraryView: View {
             ZStack(alignment: .topLeading) {
                 if layout.isCoverFlow, let selected { CoverFlowBackdrop(game: selected.game) } else { ShellPalette.background.ignoresSafeArea() }
                 if games.isEmpty {
-                    EmptyLibraryView(onOpenSettings: openShellSettings,
-                                     onOpenStreaming: menuPresented ? nil : { streamingOpen = true })
+                    EmptyLibraryView(onOpenSettings: openShellSettings)
                 } else if let selected {
                     library(selected, layout: layout, size: geometry.size, insets: insets)
                         .frame(width: width, height: geometry.size.height)
                         .allowsHitTesting(!menuPresented)
                         .accessibilityHidden(menuPresented)
                 }
-                // No floating streaming button here: it used to sit over the bottom action
-                // bar. Each layout carries the streaming entry inside its own action row.
+                // The streaming entry lives in the top toolbar, left of the players
+                // picker: in the action rows it crowded the game settings button.
                 if !menuPresented, let signingWarning {
                     SigningWarningBanner(warning: signingWarning, onDismiss: onDismissSigningWarning)
                         .padding(.horizontal, 16)
@@ -491,16 +490,14 @@ public struct LibraryView: View {
                 LandscapeGridView(games: games, selected: selected, controllers: controllers.count, showsHints: !touchMode, obscured: menuPresented, screenInsets: insets,
                                   select: select, primary: { primary($0) }, openSettings: openSettings, openControllers: openControllers,
                                   openShellSettings: openShellSettings, toggleLayoutMode: toggleLandscapeMode, openHomeScreen: homeScreenAction,
-                                  openCoverPicker: coverPickerAction, resetCover: resetCoverAction,
-                                  openStreaming: menuPresented ? nil : { streamingOpen = true })
+                                  openCoverPicker: coverPickerAction, resetCover: resetCoverAction)
                     .equatable()
                     .transition(.opacity)
             } else {
                 CoverFlowView(games: games, selected: selected, controllers: controllers.count, showsHints: !touchMode, obscured: menuPresented, screenInsets: insets,
                               select: select, primary: { primary($0) }, openSettings: openSettings, openControllers: openControllers,
                               openShellSettings: openShellSettings, toggleLayoutMode: toggleLandscapeMode, openHomeScreen: homeScreenAction,
-                              openCoverPicker: coverPickerAction, resetCover: resetCoverAction,
-                              openStreaming: menuPresented ? nil : { streamingOpen = true })
+                              openCoverPicker: coverPickerAction, resetCover: resetCoverAction)
                     .equatable()
                     .transition(.opacity)
             }
@@ -509,7 +506,6 @@ public struct LibraryView: View {
                             controllers: controllers.count, select: select, primary: { primary($0) },
                             openSettings: openSettings, openControllers: openControllers, openShellSettings: openShellSettings,
                             openHomeScreen: homeScreenAction, openCoverPicker: coverPickerAction, resetCover: resetCoverAction,
-                            openStreaming: menuPresented ? nil : { streamingOpen = true },
                             position: $libraryPosition)
                 .equatable()
                 .transition(.opacity)
@@ -645,6 +641,13 @@ public struct LibraryView: View {
             }
             .sharedBackgroundVisibility(.hidden)
         }
+
+        // Streaming sits at the very top, immediately left of the players picker.
+        ToolbarItem(placement: .primaryAction) {
+            toolbarButton(ShellStrings.text("Streaming"), "tv.and.mediabox", "streaming.open", "lib.streaming") { streamingOpen = true }
+                .disabled(menuPresented).accessibilityHidden(menuPresented)
+        }
+        ToolbarSpacer(.fixed, placement: .primaryAction)
 
         if !games.isEmpty || players.count > 1 {
             ToolbarItem(placement: .primaryAction) {

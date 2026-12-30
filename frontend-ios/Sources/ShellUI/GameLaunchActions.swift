@@ -5,9 +5,6 @@ struct GameLaunchActions: View {
     let game: GameTile
     let primary: () -> Void
     var settings: (() -> Void)? = nil
-    /// Opens the streaming page. It sits in this row, never as a floating overlay, so it
-    /// cannot cover the primary action at the bottom of the library.
-    var streaming: (() -> Void)? = nil
     var focusPrefix = "lib."
     var expands = false
     var alignment: Alignment = .leading
@@ -58,20 +55,6 @@ struct GameLaunchActions: View {
             .accessibilityLabel(game.state.actionTitle + ", " + game.title)
             .accessibilityIdentifier("state.action")
             .shellTarget(focusPrefix + "play", enabled: !joining, radius: ShellFocusTarget.capsule, action: primary)
-            if let streaming {
-                Button(action: streaming) {
-                    Label(ShellStrings.text("Streaming"), systemImage: "tv.and.mediabox")
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.78)
-                        .frame(minHeight: 26)
-                }
-                .buttonStyle(.glass)
-                .controlSize(.large)
-                .frame(minHeight: 44)
-                .accessibilityLabel(ShellStrings.text("Streaming"))
-                .accessibilityIdentifier("streaming.open")
-                .shellTarget(focusPrefix + "streaming", radius: ShellFocusTarget.capsule, action: streaming)
-            }
             if let settings {
                 Button(action: settings) {
                     Label(ShellStrings.text("Game settings"), systemImage: "slider.horizontal.3")
