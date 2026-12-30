@@ -50,7 +50,7 @@ Every release is in the [changelog](CHANGELOG.md).
 
 ## 🆕 LAN streaming (this fork)
 
-This fork adds local-network streaming on top of NX2Apple: the launcher and games run on your Mac, and audio/video stream to the companion client [NXStream](https://github.com/Kleindonzz/NXStream) on iPhone or Apple TV. The controller can connect to the phone/TV with input sent back to the Mac, or connect directly to the Mac while the client handles audio/video only.
+This fork adds local-network streaming on top of NX2Apple: the launcher and games run on your Mac, and audio/video stream to the built-in streaming page of the launcher on iPhone or Apple TV. The controller can connect to the phone/TV with input sent back to the Mac, or connect directly to the Mac while the phone/TV handles audio/video only.
 
 - **Streaming card** in Settings → General: detects [Sunshine](https://github.com/LizardByte/Sunshine) (bundled location, `/Applications`, or `~/Applications`), shows install guidance when missing, starts/stops the host, opens the pairing page (`https://localhost:47990`), and shows the Mac's LAN IP for manual pairing.
 - Sunshine stays a separate helper process (not bundled, not modified); first launch needs Screen Recording, Local Network and System Audio permissions. Use Sunshine 2026.914 or newer, LAN only, do not port-forward.

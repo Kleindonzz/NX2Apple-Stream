@@ -379,6 +379,14 @@ struct LauncherView: View {
             page = .library   // a streaming client opened the launcher: the stream shows the game library
             if stores.sunshine.displayMode != .off { streamOverlay = true }
         }
+        .onChange(of: stores.sunshine.displayMode) { mode in
+            // The setting applies at once, also from the streamed settings page: off
+            // dismisses the library overlay, a layout shows it while Sunshine runs.
+            // Before this the mode was only read when a client opened the launcher,
+            // so switching it during a stream changed nothing on screen.
+            if mode == .off { streamOverlay = false }
+            else if stores.sunshine.state.isRunning { page = .library; streamOverlay = true }
+        }
         .onReceive(BuildNotifier.shared.$route) { route in   // a clicked build notification
             guard let route else { return }
             page = route.page

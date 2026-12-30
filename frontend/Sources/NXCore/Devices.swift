@@ -2,8 +2,8 @@ import Foundation
 
 /// An iPhone or iPad paired with this Mac (Xcode's `devicectl`), a target for installing a build directly.
 package struct AppleDevice: Identifiable, Equatable {
-    package init(id: String, name: String, model: String, os: String, reachable: Bool, transport: String = "") {
-    self.id = id; self.name = name; self.model = model; self.os = os; self.reachable = reachable; self.transport = transport
+    package init(id: String, name: String, model: String, os: String, reachable: Bool, transport: String = "", platform: String = "iOS") {
+    self.id = id; self.name = name; self.model = model; self.os = os; self.reachable = reachable; self.transport = transport; self.platform = platform
 }
     package let id: String          // the UDID
     package let name: String
@@ -11,6 +11,7 @@ package struct AppleDevice: Identifiable, Equatable {
     package let os: String
     package let reachable: Bool     // connected now, by cable or the local network
     package var transport = ""      // devicectl's connectionProperties.transportType: "wired" (cable), "localNetwork" (Wi-Fi), "" when not connected
+    package var platform = "iOS"    // devicectl's hardwareProperties.platform: "iOS" or "tvOS"
 
     package var wired: Bool { transport == "wired" }
     package var overNetwork: Bool { transport == "localNetwork" }
@@ -64,7 +65,22 @@ package enum DeviceTools {
         return parseDevices(data)
     }
 
+    /// Every paired physical iPhone, iPad and Apple TV in one listing, reachable ones first.
+    /// Callers split by `platform`; the Apple TV build page must never offer an iPhone.
+    package static func pairedDevices(xcrun: String = "/usr/bin/xcrun",
+                                      runner: ProcessRunner = SystemProcessRunner()) -> [AppleDevice] {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("nxnative-devices-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        guard run(xcrun, ["devicectl", "list", "devices", "--json-output", file.path], runner: runner) != nil,
+              let data = try? Data(contentsOf: file) else { return [] }
+        return parseDevices(data, platforms: ["iOS", "tvOS"])
+    }
+
     package static func parseDevices(_ data: Data) -> [AppleDevice] {
+        parseDevices(data, platforms: ["iOS"])
+    }
+
+    package static func parseDevices(_ data: Data, platforms: Set<String>) -> [AppleDevice] {
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let result = root["result"] as? [String: Any], let list = result["devices"] as? [[String: Any]] else { return [] }
         let devices: [AppleDevice] = list.compactMap { d in
@@ -80,7 +96,8 @@ package enum DeviceTools {
             let software = new["software"] as? [String: Any] ?? [:]
             let state = new["state"] as? [String: Any] ?? [:]
             // A missing reality is physical: only a device that says "simulated" is left out.
-            guard hardware["reality"] as? String != "simulated", hardware["platform"] as? String == "iOS",
+            guard hardware["reality"] as? String != "simulated",
+                  let platform = hardware["platform"] as? String, platforms.contains(platform),
                   connection["pairingState"] as? String == "paired",
                   let udid = hardware["udid"] as? String, !udid.isEmpty else { return nil }
             // osVersionNumber is a string in the old block and {"stringValue": "26.2.1", ...} in `software`.
@@ -91,7 +108,8 @@ package enum DeviceTools {
                                model: hardware["marketingName"] as? String ?? "",
                                os: os,
                                reachable: connection["transportType"] is String,
-                               transport: connection["transportType"] as? String ?? "")
+                               transport: connection["transportType"] as? String ?? "",
+                               platform: platform)
         }
         return devices.sorted { ($0.reachable ? 0 : 1, $0.name) < ($1.reachable ? 0 : 1, $1.name) }
     }

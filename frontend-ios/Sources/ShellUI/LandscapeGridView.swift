@@ -105,6 +105,7 @@ struct LandscapeGridView: View, Equatable {
     var openHomeScreen: ((String) -> Void)? = nil
     var openCoverPicker: ((String) -> Void)? = nil
     var resetCover: ((String) -> Void)? = nil
+    var openStreaming: (() -> Void)? = nil
 
     @State private var tapDrivenSelectionID: String?
 
@@ -294,6 +295,24 @@ struct LandscapeGridView: View, Equatable {
                 dockHints
             } else {
                 dockActions(for: game)
+            }
+            if let openStreaming {
+                // In the dock row itself, never a floating overlay over the dock.
+                Button(action: openStreaming) {
+                    Image(systemName: "tv.and.mediabox")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 36, height: 36)
+                        .background(.white.opacity(0.12), in: Circle())
+                        .overlay(Circle().strokeBorder(.white.opacity(0.14), lineWidth: 1))
+                        .frame(minWidth: LandscapeGridLayout.dockButtonMinHitSize,
+                               minHeight: LandscapeGridLayout.dockButtonMinHitSize)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(ShellStrings.text("Streaming"))
+                .accessibilityIdentifier("streaming.open")
+                .shellTarget("lib.streaming", radius: ShellFocusTarget.capsule, action: openStreaming)
             }
         }
         .padding(.leading, 18)

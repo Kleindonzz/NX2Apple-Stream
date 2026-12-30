@@ -10,10 +10,10 @@ import MoonlightCore
 /// failure with a retry. The state machine below is the UI contract for the Moonlight core.
 ///
 /// Not yet wired: the Moonlight protocol itself (pairing handshake, RTSP, video decode and
-/// rendering) lives in NXStream's Limelight/moonlight-common code (GPL-3.0). Bringing it into
+/// rendering) lives in the Limelight/moonlight-common code (GPL-3.0). Bringing it into
 /// frontend-ios makes the whole iOS/tvOS app GPL-3.0 when distributed; until that integration
 /// lands, connecting ends in the explicit core-unavailable state instead of pretending to
-/// stream. Use NXStream meanwhile: it auto-opens the NX2Apple launcher app on the Mac.
+/// stream. Streaming is built into this launcher; there is no separate client to open.
 /// The Moonlight core (MoonlightCore) drives discovery, pairing with the real PIN, connecting,
 /// streaming and disconnected-with-reason, and marks paired hosts in its host list. Until the
 /// protocol transport is linked, the core reports coreUnavailable instead of pretending.
@@ -156,13 +156,21 @@ public struct StreamingView: View {
     private var isPairing: Bool { if case .pairing = phase { return true }; return false }
 
     private func step(_ title: String, done: Bool, active: Bool) -> some View {
+        // One horizontal line per step, shrinking a little before it wraps: without this the
+        // flexible dividers squeeze the labels into vertical text on a narrow phone.
         Label(title, systemImage: done ? "checkmark.circle.fill" : "circle")
             .foregroundStyle(done ? .green : (active ? .primary : .secondary))
             .fontWeight(active ? .semibold : .regular)
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+            .fixedSize(horizontal: true, vertical: false)
+            .layoutPriority(1)
     }
 
     private var stepDivider: some View {
-        Rectangle().fill(Color.secondary.opacity(0.35)).frame(height: 1)
+        Rectangle().fill(Color.secondary.opacity(0.35))
+            .frame(minWidth: 8, maxWidth: .infinity)
+            .frame(height: 1)
     }
 
     @ViewBuilder
@@ -209,7 +217,7 @@ public struct StreamingView: View {
         case .coreUnavailable:
             Label(ShellStrings.text("The Moonlight core is not inside this launcher yet, so pairing cannot start here."), systemImage: "wrench.and.screwdriver")
                 .foregroundStyle(.orange)
-            Text(ShellStrings.text("Use NXStream for now. It pairs with the same Mac and opens straight into the launcher library."))
+            Text(ShellStrings.text("Streaming is built into this launcher. Pairing here will open straight into the Mac library once the streaming core lands."))
                 .foregroundStyle(.secondary)
             Button(ShellStrings.text("Back")) { core.cancel() }
         }

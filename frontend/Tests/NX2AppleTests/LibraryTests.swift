@@ -498,6 +498,28 @@ import NXModel
         """), [])
     }
 
+    /// The Apple TV build page lists Apple TVs only: an iPhone in the same devicectl listing
+    /// must not leak into the tvOS list, and a non-ASCII device name survives the JSON parse.
+    func testAppleTVDevicesAreSplitByPlatform() {
+        let json = """
+        {"result": {"devices": [
+          {"hardwareProperties": {"reality": "physical", "platform": "tvOS", "udid": "TV-1", "marketingName": "Apple TV 4K"},
+           "deviceProperties": {"name": "客厅的 Apple TV", "osVersionNumber": "26.1"},
+           "connectionProperties": {"pairingState": "paired", "transportType": "localNetwork"}},
+          {"hardwareProperties": {"reality": "physical", "platform": "iOS", "udid": "PHONE-1", "marketingName": "iPhone 17"},
+           "deviceProperties": {"name": "小明的 iPhone", "osVersionNumber": "26.1"},
+           "connectionProperties": {"pairingState": "paired", "transportType": "wired"}}]}}
+        """
+        let data = Data(json.utf8)
+        XCTAssertEqual(DeviceTools.parseDevices(data).map(\.id), ["PHONE-1"])   // iOS list unchanged
+        let tvs = DeviceTools.parseDevices(data, platforms: ["tvOS"])
+        XCTAssertEqual(tvs.map(\.id), ["TV-1"])
+        XCTAssertEqual(tvs.first?.name, "客厅的 Apple TV")
+        XCTAssertEqual(tvs.first?.platform, "tvOS")
+        XCTAssertEqual(Set(DeviceTools.parseDevices(data, platforms: ["iOS", "tvOS"]).map(\.id)),
+                       ["TV-1", "PHONE-1"])
+    }
+
     func testPairedDevicesAndSigningTeamsAreRead() {
         let json = """
         {"result": {"devices": [

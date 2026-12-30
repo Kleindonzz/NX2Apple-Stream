@@ -38209,6 +38209,70 @@
         }
       }
     },
+    "Streaming is built into this launcher. Pairing here will open straight into the Mac library once the streaming core lands.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Streaming ist in diesen Launcher eingebaut. Die Kopplung hier öffnet direkt die Mac-Bibliothek, sobald der Streaming-Kern fertig ist."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Streaming is built into this launcher. Pairing here will open straight into the Mac library once the streaming core lands."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La transmisión está integrada en este lanzador. Al emparejar aquí se abrirá directamente la biblioteca del Mac cuando el núcleo de transmisión esté listo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le streaming est intégré à ce lanceur. L’appairage ici ouvrira directement la bibliothèque du Mac dès que le cœur de streaming sera prêt."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo streaming è integrato in questo launcher. L’abbinamento qui aprirà direttamente la libreria del Mac appena il nucleo di streaming sarà pronto."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ストリーミングはこのランチャーに内蔵されています。ストリーミングコアが接続されれば、ここでペアリングして Mac のライブラリに直接開けます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "스트리밍은 이 런처에 내장되어 있습니다. 스트리밍 코어가 연결되면 여기서 페어링해 Mac 라이브러리로 바로 열립니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A transmissão é integrada a este launcher. O pareamento aqui abrirá direto na biblioteca do Mac quando o núcleo de transmissão estiver pronto."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Streaming är inbyggd i den här launchern. Parkoppling här öppnar direkt Mac-biblioteket när streamingkärnan är klar."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "串流已内置在这个启动台里。串流核心接通后，在这里配对即可直达 Mac 游戏库。"
+          }
+        }
+      }
+    },
     "Streaming the Mac library": {
       "localizations": {
         "de": {
@@ -43581,70 +43645,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "超分"
-          }
-        }
-      }
-    },
-    "Use NXStream for now. It pairs with the same Mac and opens straight into the launcher library.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nutze vorerst NXStream. Es koppelt mit demselben Mac und öffnet direkt die Launcher-Bibliothek."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Use NXStream for now. It pairs with the same Mac and opens straight into the launcher library."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Usa NXStream por ahora. Se empareja con el mismo Mac y se abre directamente en la biblioteca del lanzador."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Utilisez NXStream pour l'instant. Il se jumelle avec le même Mac et s'ouvre directement dans la bibliothèque du lanceur."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Per ora usa NXStream. Si abbina allo stesso Mac e si apre direttamente nella libreria del launcher."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "当面は NXStream を使ってください。同じ Mac とペアリングしてランチャーのライブラリに直接開きます。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "당분간 NXStream을 사용하세요. 같은 Mac과 페어링하고 런처 라이브러리로 바로 열립니다."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Use o NXStream por enquanto. Ele pareia com o mesmo Mac e abre direto na biblioteca do launcher."
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Använd NXStream tills vidare. Den paras ihop med samma Mac och öppnas direkt i launcherbiblioteket."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "请先用 NXStream 连接，它与同一台 Mac 配对并直达启动台游戏库。"
           }
         }
       }

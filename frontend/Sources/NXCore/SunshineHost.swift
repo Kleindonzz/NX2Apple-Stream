@@ -123,6 +123,12 @@ package struct SystemSunshineHost: SunshineHosting {
     }
 
     package func isBundled(path: String) -> Bool {
+        // Also a Sunshine inside another launcher copy (a duplicate NX2Apple22.app in
+        // Applications, the DEV file name): it was started by that copy with the same
+        // isolated HOME and managed credentials, so treating it as an external install
+        // looked up the wrong Keychain slot and silently skipped registration and the
+        // paired-client list. The layout is the tell, not this bundle's exact path.
+        if path.hasSuffix("/Contents/Resources/Sunshine.app") { return true }
         guard let bundleResources else { return false }
         return path.hasPrefix(bundleResources + "/")
     }
@@ -244,10 +250,14 @@ package enum SunshineApps {
     /// the library, full screen, so the stream shows the game library.
     package static func launcherCommand(launcherPath: String) -> String {
         let quoted = "'" + launcherPath.replacingOccurrences(of: "'", with: "'\\''") + "'"
-        return "/usr/bin/open -a \(quoted) && /usr/bin/osascript -l JavaScript -e "
+        // Posted twice, a second apart: when the launcher was not running, open returns
+        // before its distributed-notification observer exists and the first post is lost,
+        // which left the stream on the Mac desktop. The handler is idempotent.
+        let post = "/usr/bin/osascript -l JavaScript -e "
             + "'ObjC.import(\"Foundation\"); $.NSDistributedNotificationCenter.defaultCenter"
             + ".postNotificationNameObjectUserInfoDeliverImmediately"
             + "(\"\(StreamingPresent.distributedName)\", null, null, true)'"
+        return "/usr/bin/open -a \(quoted) && \(post); /bin/sleep 1; \(post)"
     }
 
     /// What to POST to /api/apps so the client's list holds an up-to-date "NX2Apple" entry, or

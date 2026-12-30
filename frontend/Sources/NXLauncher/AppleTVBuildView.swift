@@ -17,10 +17,18 @@ package struct AppleTVBuildView: View {
     @ObservedObject var store: SunshineStore
     @EnvironmentObject var loc: Localizer
     @Environment(\.dismiss) private var dismiss
-    /// The Apple TV the user picked. The store still builds for the first paired device until
-    /// the structured device list lands, so the page names that instead of pretending the
-    /// pick already steers the install.
-    @State private var selectedDevice: String?
+    /// The device the user picked, by UDID. The install target line and the build both read
+    /// this pick, so what the page says is where the build goes.
+    @State private var selectedDeviceID: String?
+
+    /// The devices of the chosen client target: Apple TVs for tvOS, iPhones/iPads for iOS.
+    private var devices: [AppleDevice] {
+        store.clientTarget == .tvos ? store.appleTVs : store.iosDevices
+    }
+
+    private var selectedDevice: AppleDevice? {
+        devices.first { $0.id == selectedDeviceID }
+    }
 
     package init(store: SunshineStore) {
         self.store = store
@@ -80,20 +88,17 @@ package struct AppleTVBuildView: View {
                 Spacer()
                 if store.busy { DSSpinner() }
                 Button(loc.t(isFailure ? "stream.appleTVRetry" : "stream.appleTVBuild")) {
-                    store.buildInstallAppleTV()
+                    store.buildInstallAppleTV(deviceID: selectedDeviceID)
                 }
-                .disabled(store.busy)
+                .disabled(store.busy || selectedDevice == nil)
                 .keyboardShortcut(.defaultAction)
             }
         }
         .padding(24)
         .frame(width: 560)
-        .onAppear { store.refreshAppleTVs() }
-        .onChange(of: store.appleTVs) { devices in
-            if selectedDevice == nil || !devices.contains(selectedDevice ?? "") {
-                selectedDevice = devices.first
-            }
-        }
+        .onAppear { keepSelectionValid(); store.refreshAppleTVs() }
+        .onChange(of: devices) { _ in keepSelectionValid() }
+        .onChange(of: store.clientTarget) { _ in keepSelectionValid() }
     }
 
     private var isFailure: Bool {
@@ -103,23 +108,34 @@ package struct AppleTVBuildView: View {
 
     // MARK: Devices
 
+    /// Keeps the pick inside the current target's list: a vanished or other-platform pick
+    /// falls back to the first device of the list the page shows.
+    private func keepSelectionValid() {
+        if selectedDevice == nil { selectedDeviceID = devices.first?.id }
+    }
+
     private var devicesBox: some View {
         GroupBox(loc.t("stream.appleTVDevices")) {
-            if store.appleTVs.isEmpty {
+            if devices.isEmpty {
                 Text(loc.t("stream.appleTVHint"))
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 VStack(alignment: .leading, spacing: 6) {
-                    ForEach(store.appleTVs, id: \.self) { device in
+                    ForEach(devices) { device in
                         Button {
-                            selectedDevice = device
+                            selectedDeviceID = device.id
                         } label: {
                             HStack(spacing: 8) {
-                                Image(systemName: device == selectedDevice
+                                Image(systemName: device.id == selectedDeviceID
                                       ? "largecircle.fill.circle" : "circle")
-                                Label(device, systemImage: "appletv")
+                                Label(device.name,
+                                      systemImage: device.platform == "tvOS" ? "appletv" : "iphone")
+                                    .lineLimit(1)
+                                Text(deviceDetail(device))
+                                    .font(.callout)
+                                    .foregroundStyle(.secondary)
                                     .lineLimit(1)
                                 Spacer()
                             }
@@ -127,10 +143,10 @@ package struct AppleTVBuildView: View {
                         }
                         .buttonStyle(.plain)
                         .disabled(store.busy)
-                        .accessibilityAddTraits(device == selectedDevice ? .isSelected : [])
+                        .accessibilityAddTraits(device.id == selectedDeviceID ? .isSelected : [])
                     }
-                    if store.appleTVs.count > 1 {
-                        Text(loc.t("stream.appleTVSelectHint"))
+                    if let selectedDevice {
+                        Text(String(format: loc.t("stream.appleTVInstallTarget"), selectedDevice.name))
                             .font(.callout)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -141,14 +157,20 @@ package struct AppleTVBuildView: View {
         }
     }
 
+    /// Model and connection state of one device, as structured fields instead of a raw line.
+    private func deviceDetail(_ device: AppleDevice) -> String {
+        let state = loc.t(device.reachable ? "stream.deviceConnected" : "stream.deviceDisconnected")
+        return device.model.isEmpty ? state : device.model + " · " + state
+    }
+
     // MARK: Prerequisites (pairing, Developer Mode, signing)
 
     private var prerequisitesBox: some View {
         GroupBox(loc.t("stream.appleTVPrereqs")) {
             VStack(alignment: .leading, spacing: 6) {
                 prereqRow(title: loc.t("stream.appleTVPairing"),
-                          state: store.appleTVs.isEmpty ? .missing : .ready,
-                          detail: store.appleTVs.isEmpty
+                          state: devices.isEmpty ? .missing : .ready,
+                          detail: devices.isEmpty
                               ? loc.t("stream.appleTVPairingMissing")
                               : loc.t("stream.appleTVPairingReady"))
                 prereqRow(title: loc.t("stream.appleTVDeveloperMode"),
@@ -205,7 +227,7 @@ package struct AppleTVBuildView: View {
 
     private var deviceStepState: StepState {
         if case .failure("no-device") = phase { return .failed }
-        return store.appleTVs.isEmpty ? .pending : .done
+        return devices.isEmpty ? .pending : .done
     }
 
     private var buildStepState: StepState {

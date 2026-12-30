@@ -113,12 +113,14 @@ public struct StateHelpView: View {
 /// No game in the app yet: an empty shelf with transfer guidance and a direct Settings action.
 public struct EmptyLibraryView: View {
     public var onOpenSettings: (() -> Void)?
+    public var onOpenStreaming: (() -> Void)?
     #if os(iOS)
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     #endif
 
-    public init(onOpenSettings: (() -> Void)? = nil) {
+    public init(onOpenSettings: (() -> Void)? = nil, onOpenStreaming: (() -> Void)? = nil) {
         self.onOpenSettings = onOpenSettings
+        self.onOpenStreaming = onOpenStreaming
     }
 
     private var compactVertical: Bool {
@@ -157,6 +159,15 @@ public struct EmptyLibraryView: View {
                         .padding(.top, compactVertical ? 2 : 6)
                         .accessibilityIdentifier("empty.openSettings")
                         .shellTarget("lib.empty.settings", radius: ShellFocusTarget.capsule, action: onOpenSettings)
+                    }
+                    if let onOpenStreaming {
+                        Button(action: onOpenStreaming) {
+                            Label(ShellStrings.text("Streaming"), systemImage: "tv.and.mediabox")
+                        }
+                        .buttonStyle(PrimaryPillStyle())
+                        .padding(.top, compactVertical ? 2 : 6)
+                        .accessibilityIdentifier("empty.openStreaming")
+                        .shellTarget("lib.empty.streaming", radius: ShellFocusTarget.capsule, action: onOpenStreaming)
                     }
                 }
                 .padding(.horizontal, 28)

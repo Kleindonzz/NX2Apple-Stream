@@ -44,9 +44,21 @@ import NXCore
     /// Sunshine's API itself.
     @Published package private(set) var permissions = SunshinePermissions()
     @Published package private(set) var pairedClients: [SunshinePairedClient] = []
+    /// The paired-client list could not be read (no usable credentials, or Sunshine's API
+    /// refused): shown as unavailable, never as "none paired" while a client is paired.
+    @Published package private(set) var pairedClientsUnavailable = false
     @Published package private(set) var sessionState: SunshineSessionState = .offline
-    /// Apple TVs paired with this Mac (devicectl), and the build/install status line for the card.
-    @Published package private(set) var appleTVs: [String] = []
+    /// One paired Apple TV from devicectl's JSON: stable id plus the device's own name
+    /// (the plain-text table garbles non-ASCII names and mixes in iPhones).
+    package struct AppleTVDevice: Equatable, Sendable, Identifiable {
+        package let id: String
+        package let name: String
+        package init(id: String, name: String) { self.id = id; self.name = name }
+    }
+    /// Apple TVs paired with this Mac (devicectl, platform tvOS only), the paired iPhones and
+    /// iPads for the iOS client target, and the build/install status line for the card.
+    @Published package private(set) var appleTVs: [AppleDevice] = []
+    @Published package private(set) var iosDevices: [AppleDevice] = []
     @Published package private(set) var appleTVStatus: String?
     /// Which client app the Mac launcher builds: the iOS or the Apple TV launcher (both from
     /// frontend-ios with the streaming page), one flow with a target picker.
@@ -82,6 +94,9 @@ import NXCore
             username = saved.username
             password = saved.password
         }
+        // Register the launcher entry at launch too, not only when Settings is opened:
+        // a client can connect before anyone visits the streaming card.
+        _ = refresh()
     }
 
     /// Reads the install, the process and the address again. The card calls it when it appears, and the
@@ -111,20 +126,46 @@ import NXCore
         guard state.isRunning, let path = state.path else {
             registeredKey = nil
             pairedClients = []
+            pairedClientsUnavailable = false
             return
         }
-        guard let saved = credentials.load(managed: host.isBundled(path: path)) else { return }
+        guard let saved = storedCredentials(for: path) else {
+            pairedClientsUnavailable = true
+            return
+        }
         Task {
             if let data = await Self.apiRequest(path: "/api/clients/list", method: "GET",
                                                 body: nil, credentials: saved) {
                 pairedClients = SunshinePairedClient.list(from: data)
+                pairedClientsUnavailable = false
+            } else {
+                pairedClientsUnavailable = true
             }
         }
         let key = path + "|" + saved.username + "|" + launcherPath
         guard registeredKey != key else { return }
         registeredKey = key
         let launcherPath = launcherPath
-        Task { await Self.ensureLauncherApp(credentials: saved, launcherPath: launcherPath) }
+        Task {
+            // A failed registration must not stay marked done: clear the key so the
+            // next refresh retries instead of waiting for a Sunshine restart.
+            if await !Self.ensureLauncherApp(credentials: saved, launcherPath: launcherPath),
+               registeredKey == key {
+                registeredKey = nil
+            }
+        }
+    }
+
+    /// The credentials that match the running copy: managed for a bundled Sunshine
+    /// (including one inside another launcher copy), else the typed web account,
+    /// else the saved external account.
+    private func storedCredentials(for path: String) -> SunshineCredentials? {
+        if host.isBundled(path: path) { return credentials.load(managed: true) }
+        let user = username.trimmingCharacters(in: .whitespaces)
+        if !user.isEmpty, !password.isEmpty {
+            return SunshineCredentials(username: user, password: password, managed: false)
+        }
+        return credentials.load(managed: false)
     }
 
     package func start() {
@@ -132,7 +173,6 @@ import NXCore
         busy = true
         startFailed = false
         let host = host
-        let credentials = credentials
         let launcherPath = launcherPath
         Task {
             let refused = await Task.detached { () -> Bool in
@@ -140,8 +180,10 @@ import NXCore
             }.value
             startFailed = refused
             await settle(untilRunning: !refused)
-            if !refused, let saved = credentials.load(managed: host.isBundled(path: path)) {
-                await Self.ensureLauncherApp(credentials: saved, launcherPath: launcherPath)
+            if !refused {
+                if let saved = storedCredentials(for: path) {
+                    await Self.ensureLauncherApp(credentials: saved, launcherPath: launcherPath)
+                }
             }
             busy = false
         }
@@ -175,7 +217,7 @@ import NXCore
             pairOutcome = await Self.performPair(pin: pin, path: path, host: host,
                                                  credentials: credentials, typed: typed)
             if pairOutcome == .paired,
-               let saved = credentials.load(managed: host.isBundled(path: path)) {
+               let saved = storedCredentials(for: path) {
                 await Self.ensureLauncherApp(credentials: saved, launcherPath: launcherPath)
             }
             await refresh().value
@@ -311,8 +353,13 @@ import NXCore
                 }
                 if await apiRequest(path: "/api/apps", method: "POST",
                                     body: try? JSONSerialization.data(withJSONObject: entry),
-                                    credentials: credentials) != nil {
-                    return true
+                                    credentials: credentials) != nil,
+                   let after = await apiRequest(path: "/api/apps", method: "GET", body: nil,
+                                                credentials: credentials),
+                   let list = (try? JSONSerialization.jsonObject(with: after)) as? [String: Any],
+                   let entries = list["apps"] as? [[String: Any]],
+                   SunshineApps.registration(existing: entries, launcherPath: launcherPath) == nil {
+                    return true   // verified in Sunshine's own list, not just a 200
                 }
             }
             if attempt < 9 { try? await Task.sleep(nanoseconds: 1_000_000_000) }
@@ -336,28 +383,53 @@ import NXCore
         return data
     }
 
-    /// Lists paired Apple TVs through devicectl. Empty means none paired or developer mode off
-    /// on the TV; the card says which prerequisites to check instead of guessing.
+    /// Lists paired devices through devicectl's JSON output, split by platform, so the Apple TV
+    /// page offers Apple TVs only and names come through as structured fields instead of raw
+    /// table lines. Empty means none paired or developer mode off on the TV; the card says
+    /// which prerequisites to check instead of guessing.
     package func refreshAppleTVs() {
         Task.detached {
-            let out = Self.runTool("/usr/bin/xcrun", ["devicectl", "list", "devices"])
-            let tvs = out.split(separator: "\n").map(String.init)
-                .filter { $0.localizedCaseInsensitiveContains("Apple TV")
-                    || $0.localizedCaseInsensitiveContains("iPhone") }
-            await MainActor.run { self.appleTVs = tvs }
+            let devices = DeviceTools.pairedDevices()
+            await MainActor.run {
+                self.appleTVs = devices.filter { $0.platform == "tvOS" }
+                self.iosDevices = devices.filter { $0.platform == "iOS" }
+            }
         }
     }
 
-    /// Builds the Apple TV launcher (frontend-ios extended to tvOS, with the streaming page) and
-    /// installs it on the first paired Apple TV. Signing uses the Mac's Xcode account; without a
-    /// team or with developer mode off on the TV the tools say so and the status line shows it.
-    package func buildInstallAppleTV() {
+    /// Apple TVs only, from devicectl JSON (platform tvOS), names as the device reports
+    /// them. iPhones and other platforms never enter the Apple TV list.
+    package nonisolated static func parseAppleTVs(_ data: Data) -> [AppleTVDevice] {
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let result = root["result"] as? [String: Any],
+              let devices = result["devices"] as? [[String: Any]] else { return [] }
+        return devices.compactMap { device in
+            let hw = device["hardwareProperties"] as? [String: Any] ?? [:]
+            let props = device["deviceProperties"] as? [String: Any] ?? [:]
+            let platform = (hw["platform"] as? String ?? "").lowercased()
+            let deviceType = (hw["deviceType"] as? String ?? "").lowercased()
+            guard platform.contains("tvos") || deviceType.contains("appletv") || deviceType.contains("apple tv")
+            else { return nil }
+            let id = (hw["udid"] as? String) ?? (device["identifier"] as? String) ?? ""
+            let name = (props["name"] as? String) ?? ""
+            guard !id.isEmpty else { return nil }
+            return AppleTVDevice(id: id, name: name.isEmpty ? "Apple TV" : name)
+        }
+    }
+
+    /// Builds the launcher for the chosen client target and installs it on the device the page
+    /// selected (`deviceID`); only when none was picked does it fall back to the first device
+    /// of the target's list. Signing uses the Mac's Xcode account; without a team or with
+    /// developer mode off on the TV the tools say so and the status line shows it.
+    package func buildInstallAppleTV(deviceID selectedDeviceID: String? = nil) {
         guard !busy else { return }
         busy = true
         appleTVStatus = nil
         let target = clientTarget
+        // The page's selection wins; only fall back to the first device when none was picked.
+        let deviceID = selectedDeviceID ?? (target == .tvos ? appleTVs.first?.id : iosDevices.first?.id)
         Task.detached {
-            let status = Self.performAppleTVBuildInstall(target: target)
+            let status = Self.performAppleTVBuildInstall(target: target, deviceID: deviceID)
             await MainActor.run {
                 self.appleTVStatus = status
                 self.busy = false
@@ -365,10 +437,12 @@ import NXCore
         }
     }
 
-    private nonisolated static func performAppleTVBuildInstall(target: ClientTarget) -> String {
-        let devices = runTool("/usr/bin/xcrun", ["devicectl", "list", "devices"])
-        let wanted = target == .tvos ? "Apple TV" : "iPhone"
-        guard devices.localizedCaseInsensitiveContains(wanted) else {
+    private nonisolated static func performAppleTVBuildInstall(target: ClientTarget, deviceID: String?) -> String {
+        // The selected device must still be paired and of the target's platform; a stale pick
+        // reports no-device instead of installing somewhere else.
+        let platform = target == .tvos ? "tvOS" : "iOS"
+        guard let deviceID,
+              DeviceTools.pairedDevices().contains(where: { $0.id == deviceID && $0.platform == platform }) else {
             return "no-device"
         }
         // The tvOS app source ships in the launcher bundle next to the iOS shell package.

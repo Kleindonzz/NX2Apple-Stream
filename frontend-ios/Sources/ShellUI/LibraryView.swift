@@ -222,22 +222,16 @@ public struct LibraryView: View {
             ZStack(alignment: .topLeading) {
                 if layout.isCoverFlow, let selected { CoverFlowBackdrop(game: selected.game) } else { ShellPalette.background.ignoresSafeArea() }
                 if games.isEmpty {
-                    EmptyLibraryView(onOpenSettings: openShellSettings)
+                    EmptyLibraryView(onOpenSettings: openShellSettings,
+                                     onOpenStreaming: menuPresented ? nil : { streamingOpen = true })
                 } else if let selected {
                     library(selected, layout: layout, size: geometry.size, insets: insets)
                         .frame(width: width, height: geometry.size.height)
                         .allowsHitTesting(!menuPresented)
                         .accessibilityHidden(menuPresented)
                 }
-                if !menuPresented {
-                    Button { streamingOpen = true } label: {
-                        Label(ShellStrings.text("Streaming"), systemImage: "tv.and.mediabox")
-                            .padding(.horizontal, 14).padding(.vertical, 10)
-                            .background(.ultraThinMaterial, in: Capsule())
-                    }
-                    .padding(16)
-                    .frame(width: width, height: geometry.size.height, alignment: .bottomTrailing)
-                }
+                // No floating streaming button here: it used to sit over the bottom action
+                // bar. Each layout carries the streaming entry inside its own action row.
                 if !menuPresented, let signingWarning {
                     SigningWarningBanner(warning: signingWarning, onDismiss: onDismissSigningWarning)
                         .padding(.horizontal, 16)
@@ -497,14 +491,16 @@ public struct LibraryView: View {
                 LandscapeGridView(games: games, selected: selected, controllers: controllers.count, showsHints: !touchMode, obscured: menuPresented, screenInsets: insets,
                                   select: select, primary: { primary($0) }, openSettings: openSettings, openControllers: openControllers,
                                   openShellSettings: openShellSettings, toggleLayoutMode: toggleLandscapeMode, openHomeScreen: homeScreenAction,
-                                  openCoverPicker: coverPickerAction, resetCover: resetCoverAction)
+                                  openCoverPicker: coverPickerAction, resetCover: resetCoverAction,
+                                  openStreaming: menuPresented ? nil : { streamingOpen = true })
                     .equatable()
                     .transition(.opacity)
             } else {
                 CoverFlowView(games: games, selected: selected, controllers: controllers.count, showsHints: !touchMode, obscured: menuPresented, screenInsets: insets,
                               select: select, primary: { primary($0) }, openSettings: openSettings, openControllers: openControllers,
                               openShellSettings: openShellSettings, toggleLayoutMode: toggleLandscapeMode, openHomeScreen: homeScreenAction,
-                              openCoverPicker: coverPickerAction, resetCover: resetCoverAction)
+                              openCoverPicker: coverPickerAction, resetCover: resetCoverAction,
+                              openStreaming: menuPresented ? nil : { streamingOpen = true })
                     .equatable()
                     .transition(.opacity)
             }
@@ -513,6 +509,7 @@ public struct LibraryView: View {
                             controllers: controllers.count, select: select, primary: { primary($0) },
                             openSettings: openSettings, openControllers: openControllers, openShellSettings: openShellSettings,
                             openHomeScreen: homeScreenAction, openCoverPicker: coverPickerAction, resetCover: resetCoverAction,
+                            openStreaming: menuPresented ? nil : { streamingOpen = true },
                             position: $libraryPosition)
                 .equatable()
                 .transition(.opacity)

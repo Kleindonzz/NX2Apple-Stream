@@ -35,6 +35,16 @@ package struct StreamingCard: View {
         }
     }
 
+    /// One structured line per paired Apple TV (name, model, connection state), never the
+    /// raw devicectl table text.
+    private var appleTVSummary: String {
+        store.appleTVs.map { device in
+            let state = loc.t(device.reachable ? "stream.deviceConnected" : "stream.deviceDisconnected")
+            return device.model.isEmpty ? device.name + " · " + state
+                : device.name + " · " + device.model + " · " + state
+        }.joined(separator: "\n")
+    }
+
     private var appleTVStatusText: String {
         guard let status = store.appleTVStatus else { return "" }
         let key = "stream.appleTVStatus." + status
@@ -191,7 +201,7 @@ package struct StreamingCard: View {
             // Entry only: target choice, device refresh and build/install live on the build page,
             // so this card stays the host settings and the page owns the client build.
             CardRow(loc.t("stream.appleTV"), detail: store.appleTVs.isEmpty
-                        ? loc.t("stream.appleTVHint") : store.appleTVs.joined(separator: "\n"),
+                        ? loc.t("stream.appleTVHint") : appleTVSummary,
                     detail2: appleTVStatusText) {
                 Button(loc.t("stream.appleTVPage")) { appleTVPageOpen = true }
                     .padTarget("set.streamAppleTVPage", scope: "main") { appleTVPageOpen = true }
@@ -202,7 +212,9 @@ package struct StreamingCard: View {
             // label until the host reports them for real.
             CardDivider()
             CardRow(loc.t("stream.pairedClients"),
-                    detail: store.pairedClients.isEmpty
+                    detail: store.pairedClientsUnavailable && store.pairedClients.isEmpty
+                        ? loc.t("stream.pairedClientsUnavailable")
+                        : store.pairedClients.isEmpty
                         ? loc.t("stream.pairedClientsNone")
                         : String(format: loc.t("stream.pairedClientsCount"), store.pairedClients.count),
                     detail2: store.pairedClients.map(\.name).joined(separator: "\n")) { EmptyView() }
@@ -220,7 +232,7 @@ package struct StreamingCard: View {
                 CardRow(loc.t("stream.address"), detail: address, detail2: loc.t("stream.addressHint")) { EmptyView() }
             }
         }
-        .onAppear { store.refresh() }
+        .onAppear { store.refresh(); store.refreshAppleTVs() }
         .onChange(of: store.pairOutcome) { outcome in
             if outcome == .pinRejected { pin = "" }
         }

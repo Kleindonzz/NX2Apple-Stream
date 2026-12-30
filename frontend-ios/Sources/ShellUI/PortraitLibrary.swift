@@ -42,6 +42,7 @@ struct PortraitLibrary: View, Equatable {
     var openHomeScreen: ((String) -> Void)? = nil
     var openCoverPicker: ((String) -> Void)? = nil
     var resetCover: ((String) -> Void)? = nil
+    var openStreaming: (() -> Void)? = nil
     @Binding var position: ScrollPosition
     @Namespace private var actionGlassNamespace
     @Namespace private var poseNamespace
@@ -458,7 +459,7 @@ struct PortraitLibrary: View, Equatable {
     }
 
     private var bottomBar: some View {
-        let actions = GameLaunchActions(game: selected.game, primary: { primary(selected) }, settings: openSettings, expands: true, glassNamespace: actionGlassNamespace)
+        let actions = GameLaunchActions(game: selected.game, primary: { primary(selected) }, settings: openSettings, streaming: openStreaming, expands: true, glassNamespace: actionGlassNamespace)
 
         return ZStack {
             // Preserve the inset while the sheet owns interaction and accessibility.

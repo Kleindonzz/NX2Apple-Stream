@@ -59,6 +59,20 @@ final class SunshineHostTests: XCTestCase {
                                                launcherPath: "/Applications/NX2Apple.app"))
     }
 
+    func testBundledCopyInAnotherLauncherCopyCountsAsBundled() {
+        let host = SystemSunshineHost(bundleResources: "/Applications/NX2Apple DEV.app/Contents/Resources",
+                                      home: "/Users/test")
+        XCTAssertTrue(host.isBundled(path: "/Applications/NX2Apple DEV.app/Contents/Resources/Sunshine.app"))
+        XCTAssertTrue(host.isBundled(path: "/Applications/NX2Apple22.app/Contents/Resources/Sunshine.app"))
+        XCTAssertFalse(host.isBundled(path: "/Applications/Sunshine.app"))
+    }
+
+    func testLauncherCommandRepostsPresentNotification() {
+        let command = SunshineApps.launcherCommand(launcherPath: "/Applications/NX2Apple DEV.app")
+        XCTAssertEqual(command.components(separatedBy: "com.nx2apple.streaming.present").count - 1, 2)
+        XCTAssertTrue(command.contains("/bin/sleep 1"))
+    }
+
     func testPairedClientListParsesNamedCerts() {
         let json = Data("""
         {"named_certs":[{"name":"iPhone","uuid":"abc","enabled":true,"fingerprint":"AA:BB"}],

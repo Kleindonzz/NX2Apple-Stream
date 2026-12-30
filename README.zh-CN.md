@@ -50,7 +50,7 @@ https://github.com/user-attachments/assets/2b431fe0-94ed-4692-81a7-f4023a65a3b0
 
 ## 🆕 局域网串流（本仓库新增）
 
-本仓库在 NX2Apple 基础上新增局域网串流：启动台和游戏在 Mac 上运行，画面和声音串流到 iPhone / Apple TV 上的配套客户端 [NXStream](https://github.com/Kleindonzz/NXStream)。手柄可连接手机/电视、控制信号传回电脑，也可直连电脑、客户端只负责音视频。
+本仓库在 NX2Apple 基础上新增局域网串流：启动台和游戏在 Mac 上运行，画面和声音串流到 iPhone / Apple TV 上启动台的内置串流页。手柄可连接手机/电视、控制信号传回电脑，也可直连电脑、手机/电视只负责音视频。
 
 - **串流卡片**（设置 → 常规）：自动检测 [Sunshine](https://github.com/LizardByte/Sunshine)（内置位置、`/Applications`、`~/Applications`），未安装时给出安装引导，可启停主机、打开配对页（`https://localhost:47990`）、显示 Mac 局域网 IP 供手动配对。
 - Sunshine 作为独立辅助进程运行（不打包、不改动）；首次启动需授予屏幕录制、本地网络、系统音频权限。请用 Sunshine 2026.914 或更新版本，仅限局域网，不要做端口转发。
