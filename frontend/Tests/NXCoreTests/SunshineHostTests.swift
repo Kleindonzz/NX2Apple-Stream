@@ -67,6 +67,19 @@ final class SunshineHostTests: XCTestCase {
         XCTAssertFalse(host.isBundled(path: "/Applications/Sunshine.app"))
     }
 
+    func testInstalledSunshineCopyCountsAsBundledAndExternalDoesNot() {
+        let host = SystemSunshineHost(bundleResources: "/Applications/NX2Apple DEV.app/Contents/Resources",
+                                      home: "/Users/test")
+        XCTAssertEqual(host.installedSunshine,
+                       "/Users/test/Library/Application Support/NX2Apple/Sunshine.app")
+        XCTAssertTrue(host.isBundled(path: host.installedSunshine))
+        // An external install is launched in place, never copied over the managed one.
+        XCTAssertEqual(host.launchPath(for: "/Applications/Sunshine.app"), "/Applications/Sunshine.app")
+        XCTAssertEqual(host.launchPath(for: host.installedSunshine), host.installedSunshine)
+        XCTAssertFalse(SystemSunshineHost.copyIsCurrent(source: "/nope/Sunshine.app",
+                                                       installed: host.installedSunshine))
+    }
+
     func testLauncherCommandRepostsPresentNotification() {
         let command = SunshineApps.launcherCommand(launcherPath: "/Applications/NX2Apple DEV.app")
         XCTAssertEqual(command.components(separatedBy: "com.nx2apple.streaming.present").count - 1, 2)

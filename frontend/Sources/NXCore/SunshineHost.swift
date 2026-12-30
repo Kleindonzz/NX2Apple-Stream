@@ -102,12 +102,66 @@ package struct SystemSunshineHost: SunshineHosting {
         home + "/Library/Application Support/NX2Apple/SunshineHome"
     }
 
+    /// Where the bundled Sunshine is copied before it is launched. A Sunshine.app nested
+    /// inside the launcher bundle is charged to the launcher by TCC (the screen-recording
+    /// prompt names NX2Apple-DEV.app, not Sunshine), and the launcher is ad-hoc signed, so
+    /// its identity changes with every build and the grant never sticks: stopping and
+    /// starting Sunshine popped the permission dialog again every time. Cases that embed
+    /// a streaming host (Solinear, OpenXMB) keep Sunshine as its own app for the same
+    /// reason. Launching a copy from a stable place outside the bundle makes Sunshine its
+    /// own responsible process: the prompt names Sunshine.app once, the grant keys on its
+    /// official signature, and launcher rebuilds do not invalidate it.
+    package var installedSunshine: String {
+        home + "/Library/Application Support/NX2Apple/Sunshine.app"
+    }
+
+    /// The copy to launch for a bundled Sunshine, refreshed when the bundled version
+    /// changes. Falls back to the nested copy when the copy cannot be made, so streaming
+    /// still starts (with the old prompt behaviour) instead of failing outright.
+    package func launchPath(for path: String) -> String {
+        guard isBundled(path: path), path != installedSunshine else { return path }
+        if Self.copyIsCurrent(source: path, installed: installedSunshine) {
+            return installedSunshine
+        }
+        let fm = FileManager.default
+        let parent = (installedSunshine as NSString).deletingLastPathComponent
+        let staging = parent + "/.Sunshine.app.staging"
+        try? fm.createDirectory(atPath: parent, withIntermediateDirectories: true)
+        try? fm.removeItem(atPath: staging)
+        guard run("/usr/bin/ditto", [path, staging]) == 0 else { return path }
+        try? fm.removeItem(atPath: installedSunshine)
+        do {
+            try fm.moveItem(atPath: staging, toPath: installedSunshine)
+            return installedSunshine
+        } catch {
+            try? fm.removeItem(atPath: staging)
+            return path
+        }
+    }
+
+    /// Whether the installed copy already is the bundled build, by version and executable
+    /// size. Pure apart from reading the two bundles' Info.plists.
+    package static func copyIsCurrent(source: String, installed: String) -> Bool {
+        func stamp(_ app: String) -> String? {
+            guard let plist = NSDictionary(contentsOfFile: app + "/Contents/Info.plist"),
+                  let version = plist["CFBundleShortVersionString"] as? String else { return nil }
+            let build = plist["CFBundleVersion"] as? String ?? ""
+            let size = (try? FileManager.default.attributesOfItem(
+                atPath: app + "/Contents/MacOS/Sunshine"))?[.size] as? NSNumber
+            return version + "|" + build + "|" + (size?.stringValue ?? "?")
+        }
+        guard let sourceStamp = stamp(source), let installedStamp = stamp(installed) else {
+            return false
+        }
+        return sourceStamp == installedStamp
+    }
+
     package func start(path: String) throws {
         let status: Int32
         if isBundled(path: path) {
             try? FileManager.default.createDirectory(atPath: bundledHome + "/.config/sunshine",
                                                      withIntermediateDirectories: true)
-            status = run("/usr/bin/open", ["--env", "HOME=\(bundledHome)", "-a", path])
+            status = run("/usr/bin/open", ["--env", "HOME=\(bundledHome)", "-a", launchPath(for: path)])
         } else {
             status = run("/usr/bin/open", ["-a", path])
         }
@@ -128,6 +182,7 @@ package struct SystemSunshineHost: SunshineHosting {
         // isolated HOME and managed credentials, so treating it as an external install
         // looked up the wrong Keychain slot and silently skipped registration and the
         // paired-client list. The layout is the tell, not this bundle's exact path.
+        if path == installedSunshine { return true }
         if path.hasSuffix("/Contents/Resources/Sunshine.app") { return true }
         guard let bundleResources else { return false }
         return path.hasPrefix(bundleResources + "/")
@@ -141,7 +196,9 @@ package struct SystemSunshineHost: SunshineHosting {
                                                      withIntermediateDirectories: true)
         }
         let environment = isBundled(path: path) ? ["HOME": bundledHome] : nil
-        return run(path + "/Contents/MacOS/Sunshine", ["--creds", username, password],
+        // Same copy start() launches, so --creds and the running host are one build.
+        let binary = isBundled(path: path) ? launchPath(for: path) : path
+        return run(binary + "/Contents/MacOS/Sunshine", ["--creds", username, password],
                    environment: environment) == 0
     }
 
