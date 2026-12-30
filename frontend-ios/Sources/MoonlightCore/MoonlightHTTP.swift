@@ -396,11 +396,10 @@ public final class LimelightTransport: MoonlightTransport, @unchecked Sendable {
             }
             identity = generated
         }
-        guard let storedIdentity = identity else {
+        guard var identity = identity else {
             emit(.failed(.pairingUnavailable))
             return
         }
-        var identity = storedIdentity
         identity.uniqueId = uniqueId
 
         var activeExecutor = PairingHTTPExecutor(hostAddress: host.address,
