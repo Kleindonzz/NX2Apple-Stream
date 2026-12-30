@@ -164,12 +164,14 @@ final class StreamingCoreTests: XCTestCase {
 
     func testServerInfoAndAppListXMLParsing() {
         let infoXML = """
-        <root status_code="200"><hostname>Mac</hostname><uniqueid>abc</uniqueid>        <HttpsPort>47984</HttpsPort><PairStatus>1</PairStatus>        <ServerCodecModeSupport>257</ServerCodecModeSupport></root>
+        <root status_code="200"><hostname>Mac</hostname><appversion>7.1.431.0</appversion><state>SUNSHINE_SERVER_FREE</state><uniqueid>abc</uniqueid>        <HttpsPort>47984</HttpsPort><PairStatus>1</PairStatus>        <ServerCodecModeSupport>257</ServerCodecModeSupport></root>
         """
         let info = MoonlightXML.parseServerInfo(Data(infoXML.utf8))
         XCTAssertEqual(info?.hostName, "Mac")
         XCTAssertEqual(info?.isPaired, true)
         XCTAssertEqual(info?.supportsHEVC, true)
+        XCTAssertEqual(info?.appVersion, "7.1.431.0")
+        XCTAssertEqual(info?.state, "SUNSHINE_SERVER_FREE")
         let appsXML = """
         <root><App><AppTitle>Desktop</AppTitle><ID>1</ID></App>        <App><AppTitle>NX2Apple</AppTitle><ID>2</ID></App></root>
         """
@@ -192,9 +194,11 @@ final class StreamingCoreTests: XCTestCase {
     }
 
     func testLimelightTransportLinkedInAndHonestAboutPairing() {
-        let transport = LimelightTransport(uniqueId: "uid1")
-        XCTAssertTrue(transport.isAvailable)   // Moonlight is in the build; pairing step reports pairingUnavailable
+        let transport = LimelightTransport(uniqueId: "uid1",
+                                           store: InMemoryPairingCredentialStore())
+        XCTAssertTrue(transport.isAvailable)   // Moonlight is in the build; pairing runs the real exchange on iOS/tvOS
         XCTAssertEqual(transport.unavailableFailure, .pairingUnavailable)
+        XCTAssertEqual(transport.uniqueId, "uid1")
         XCTAssertEqual(StreamingFailure.pairingUnavailable.localizationKey,
                        "ios.ui.streamingFailedPairingUnavailable")
     }

@@ -2054,6 +2054,7 @@
   "ios.ui.streamingFailedAuth": "Der Mac hat die Kopplungsdaten abgelehnt. Prüfe die Streaming-Einstellungen auf dem Mac und versuche es erneut.",
   "ios.ui.streamingFailedCredentials": "Der Mac hat noch keine Streaming-Zugangsdaten. Öffne zuerst die Streaming-Einstellungen auf dem Mac.",
   "ios.ui.streamingFailedDropped": "Der Stream wurde getrennt.",
+  "ios.ui.streamingFailedPairingInProgress": "Auf dem Mac läuft bereits ein anderer Koppelversuch. Warte einen Moment und versuche es erneut.",
   "ios.ui.streamingFailedPairingRejected": "Der Mac hat die PIN nicht angenommen. Versuche es erneut und gib die neue PIN auf dem Mac ein.",
   "ios.ui.streamingFailedPairingTimedOut": "Das Koppeln ist abgelaufen, bevor der Mac die PIN angenommen hat.",
   "ios.ui.streamingFailedPairingUnavailable": "Kopplung ist in diesem Build noch nicht verfügbar.",

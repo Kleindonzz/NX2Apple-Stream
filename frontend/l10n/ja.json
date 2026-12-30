@@ -2052,6 +2052,7 @@
   "ios.ui.streamingFailedAuth": "Mac がペアリング認証情報を拒否しました。Mac のストリーミング設定を確認して、もう一度お試しください。",
   "ios.ui.streamingFailedCredentials": "Mac にはまだストリーミング認証情報がありません。まず Mac でストリーミング設定を開いてください。",
   "ios.ui.streamingFailedDropped": "ストリームが切断されました。",
+  "ios.ui.streamingFailedPairingInProgress": "Another pairing attempt is already in progress on the Mac. Wait a moment and try again.",
   "ios.ui.streamingFailedPairingRejected": "Mac が PIN を受け付けませんでした。もう一度試して、新しい PIN を Mac に入力してください。",
   "ios.ui.streamingFailedPairingTimedOut": "Mac が PIN を受け付ける前にペアリングがタイムアウトしました。",
   "ios.ui.streamingFailedPairingUnavailable": "このビルドではまだペアリングを利用できません。",

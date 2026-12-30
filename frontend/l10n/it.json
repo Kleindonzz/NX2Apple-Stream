@@ -2053,6 +2053,7 @@
   "ios.ui.streamingFailedAuth": "Il Mac ha rifiutato le credenziali di abbinamento. Controlla le impostazioni di streaming sul Mac e riprova.",
   "ios.ui.streamingFailedCredentials": "Il Mac non ha ancora credenziali di streaming. Apri prima le impostazioni di streaming sul Mac.",
   "ios.ui.streamingFailedDropped": "Lo stream si è disconnesso.",
+  "ios.ui.streamingFailedPairingInProgress": "Another pairing attempt is already in progress on the Mac. Wait a moment and try again.",
   "ios.ui.streamingFailedPairingRejected": "Il Mac non ha accettato il PIN. Riprova e inserisci il nuovo PIN sul Mac.",
   "ios.ui.streamingFailedPairingTimedOut": "L'abbinamento è scaduto prima che il Mac accettasse il PIN.",
   "ios.ui.streamingFailedPairingUnavailable": "L'abbinamento non è ancora disponibile in questa versione.",

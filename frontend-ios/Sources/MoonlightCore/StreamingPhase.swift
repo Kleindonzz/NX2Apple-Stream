@@ -29,6 +29,7 @@ public enum StreamingFailure: Equatable, Sendable, Error {
     case authFailed
     case credentialsMissing
     case pairingTimedOut
+    case pairingInProgress
     case appNotFound
     case streamDropped
     case rendererUnavailable
@@ -42,6 +43,7 @@ public enum StreamingFailure: Equatable, Sendable, Error {
         case .authFailed: "The Mac refused the pairing credentials. Check streaming settings on the Mac and try again."
         case .credentialsMissing: "The Mac has no streaming credentials yet. Open streaming settings on the Mac first."
         case .pairingTimedOut: "Pairing timed out before the Mac accepted the PIN."
+        case .pairingInProgress: "Another pairing attempt is already in progress on the Mac. Wait a moment and try again."
         case .appNotFound: "The Mac launcher app was not found on the host, so the library cannot open."
         case .streamDropped: "The stream disconnected."
         case .rendererUnavailable: "Video decoding is not available in this build yet."
@@ -60,6 +62,7 @@ extension StreamingFailure {
         case .authFailed: "ios.ui.streamingFailedAuth"
         case .credentialsMissing: "ios.ui.streamingFailedCredentials"
         case .pairingTimedOut: "ios.ui.streamingFailedPairingTimedOut"
+        case .pairingInProgress: "ios.ui.streamingFailedPairingInProgress"
         case .appNotFound: "ios.ui.streamingFailedAppNotFound"
         case .streamDropped: "ios.ui.streamingFailedDropped"
         case .rendererUnavailable: "ios.ui.streamingFailedRenderer"

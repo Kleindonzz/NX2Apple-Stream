@@ -2053,6 +2053,7 @@
   "ios.ui.streamingFailedAuth": "Mac 拒绝了配对凭据。请检查 Mac 上的串流设置后重试。",
   "ios.ui.streamingFailedCredentials": "Mac 还没有串流凭据。请先在 Mac 上打开串流设置。",
   "ios.ui.streamingFailedDropped": "串流已断开。",
+  "ios.ui.streamingFailedPairingInProgress": "Mac 上已有一次配对正在进行。稍等片刻再重试。",
   "ios.ui.streamingFailedPairingRejected": "Mac 没有接受这个 PIN。请重试，并把新的 PIN 输入 Mac。",
   "ios.ui.streamingFailedPairingTimedOut": "配对超时，Mac 还没有接受 PIN。",
   "ios.ui.streamingFailedPairingUnavailable": "这个构建还不支持配对。",

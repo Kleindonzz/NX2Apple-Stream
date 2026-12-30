@@ -5,10 +5,9 @@ import MoonlightCommonC
 
 /// Swift port of the Limelight HttpManager request seam (NXStream
 /// Limelight/Network/HttpManager.m): server-info, app list, launch/resume and
-/// quit requests against Sunshine, plus XML parsing of the replies. This is
-/// the part of the transport that can be real today. Pairing still needs the
-/// expat-backed Pairing.c (excluded, see MoonlightCommonC/README.md) and a
-/// pinned-certificate HTTPS session, and streaming still needs the
+/// quit requests against Sunshine, plus XML parsing of the replies. Pairing
+/// itself lives in MoonlightPairing.swift (the vendored Pairing.c state
+/// machine plus the mTLS/pinning executor); streaming still needs the
 /// VideoDecoderRenderer port, so nothing here claims a stream is running.
 public struct MoonlightHTTPClient: Sendable {
     public var hostAddress: String
@@ -134,8 +133,8 @@ public struct StreamingHostAppEntry: Equatable, Sendable {
     }
 }
 
-/// XML reply parsing for server-info and app list, Foundation XMLParser only
-/// (the C pairing parser is the expat-backed one, still excluded).
+/// XML reply parsing for server-info and app list, Foundation XMLParser only.
+/// (The pairing exchange parses its own replies inside Pairing.c.)
 public enum MoonlightXML {
     public static func parseServerInfo(_ data: Data) -> StreamingServerInfo? {
         let fields = parseFields(data)
@@ -153,6 +152,8 @@ public enum MoonlightXML {
             // SCM_HEVC from Limelight.h.
             info.supportsHEVC = value & 0x00000100 != 0
         }
+        info.appVersion = fields["appversion"]
+        info.state = fields["state"]
         return info
     }
 
@@ -238,22 +239,45 @@ public enum MoonlightXML {
     }
 }
 
-/// Transport backed by the real HTTP seam above, and the core's default:
-/// Moonlight is linked into the frontend-ios build, so pairing starts with a
-/// real server-info fetch. The expat pairing exchange and the video renderer
-/// are not wired yet, so after server-info it honestly reports
-/// `.pairingUnavailable` instead of pretending to pair or stream.
-public final class LimelightTransport: MoonlightTransport {
+/// Transport backed by the real HTTP seam above and the pairing exchange in
+/// MoonlightPairing.swift, and the core's default: Moonlight is linked into
+/// the frontend-ios build, so connecting fetches real server-info and runs
+/// the real Sunshine pairing handshake when the host is not paired yet.
+///
+/// After pairing succeeds (or the host already knows this client) it stops
+/// at `.rendererUnavailable`: applist/launch and video decoding are the
+/// next step and are not wired yet, so it never pretends to stream. On
+/// macOS the C pairing core does not link (no OpenSSL/expat slices), so an
+/// unpaired host honestly reports `.pairingUnavailable` there.
+public final class LimelightTransport: MoonlightTransport, @unchecked Sendable {
+    /// Stable alphanumeric client id sent as `uniqueid`. Taken from the
+    /// stored client identity when there is one, so it survives relaunches
+    /// and stays the id Sunshine paired against.
     public let uniqueId: String
-    private var task: URLSessionDataTask?
+    private let store: PairingCredentialStore
+    private let lock = NSLock()
+    private var generation = 0
+    private var attempt: Attempt?
+    private var task: Task<Void, Never>?
+    private var executor: PairingHTTPExecutor?
 
-    public init(uniqueId: String = UUID().uuidString) {
-        self.uniqueId = uniqueId
+    private struct Attempt {
+        var host: StreamingHost
+        var configuration: StreamingConfiguration
+        var events: @Sendable (StreamingTransportEvent) -> Void
     }
 
-    public var isAvailable: Bool { true }   // linked in; the pairing step itself reports pairingUnavailable
+    public init(uniqueId: String? = nil,
+                store: PairingCredentialStore = KeychainPairingCredentialStore()) {
+        self.store = store
+        self.uniqueId = uniqueId
+            ?? store.loadIdentity()?.uniqueId
+            ?? PairingClientIdentity.generateUniqueId()
+    }
 
-    /// Why this build cannot pair yet, for the page copy.
+    public var isAvailable: Bool { true }   // linked in; an unpaired macOS host reports pairingUnavailable
+
+    /// Why pairing cannot run where the C core is not linked, for the page copy.
     public var unavailableFailure: StreamingFailure { .pairingUnavailable }
 
     public func fetchServerInfo(host: StreamingHost,
@@ -264,21 +288,246 @@ public final class LimelightTransport: MoonlightTransport {
 
     public func pairAndConnect(host: StreamingHost, configuration: StreamingConfiguration,
                                events: @escaping @Sendable (StreamingTransportEvent) -> Void) {
-        fetchServerInfo(host: host) { result in
-            switch result {
-            case .success(let info):
-                events(.serverInfo(info))
-                events(.failed(.pairingUnavailable))
-            case .failure(let failure):
-                events(.failed(failure))
-            }
+        start(Attempt(host: host, configuration: configuration, events: events),
+              pin: configuration.pairingPin)
+    }
+
+    /// The core regenerated the PIN after its 120-second timeout. The PIN is
+    /// baked into the C pairing context (salt and derived key), so the only
+    /// correct move is to cancel the waiting exchange and restart it with
+    /// the fresh PIN; the old PIN is never reused. If the host still holds
+    /// the previous pairing session it answers already-in-progress, which
+    /// surfaces as `.pairingInProgress` instead of a silent hang.
+    public func pairingPinRegenerated(_ pin: String) {
+        lock.lock()
+        guard var current = attempt else {
+            lock.unlock()
+            return
         }
+        current.configuration.pairingPin = pin
+        lock.unlock()
+        start(current, pin: pin)
     }
 
     public func disconnect() {
-        task?.cancel()
+        lock.lock()
+        generation += 1
+        attempt = nil
+        let oldTask = task
+        let oldExecutor = executor
         task = nil
+        executor = nil
+        lock.unlock()
+        oldTask?.cancel()
+        oldExecutor?.invalidate()
     }
 
     public func sendController(_ state: StreamingControllerState) {}
+
+    // MARK: - Attempt lifecycle
+
+    private func start(_ attempt: Attempt, pin: String?) {
+        lock.lock()
+        generation += 1
+        let currentGeneration = generation
+        self.attempt = attempt
+        let oldTask = task
+        let oldExecutor = executor
+        executor = nil
+        task = Task { [weak self] in
+            await self?.run(generation: currentGeneration, attempt: attempt, pin: pin)
+        }
+        lock.unlock()
+        oldTask?.cancel()
+        oldExecutor?.invalidate()
+    }
+
+    private func isCurrent(_ candidate: Int) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        return candidate == generation
+    }
+
+    private func register(executor newExecutor: PairingHTTPExecutor,
+                          generation candidate: Int) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard candidate == generation else { return false }
+        executor = newExecutor
+        return true
+    }
+
+    private func finishAttempt(generation candidate: Int) {
+        lock.lock()
+        guard candidate == generation else {
+            lock.unlock()
+            return
+        }
+        attempt = nil
+        task = nil
+        let finishedExecutor = executor
+        executor = nil
+        lock.unlock()
+        finishedExecutor?.invalidate()
+    }
+
+    // MARK: - Pair and connect
+
+    private func run(generation: Int, attempt: Attempt, pin: String?) async {
+        defer { finishAttempt(generation: generation) }
+        let emit: @Sendable (StreamingTransportEvent) -> Void = { [weak self] event in
+            guard let self, self.isCurrent(generation) else { return }
+            attempt.events(event)
+        }
+        let host = attempt.host
+
+        // Client identity: generate once, keep in the Keychain. Without a
+        // persisted identity a successful pairing would pair the host
+        // against a certificate this device then forgets, so a store
+        // failure stops here instead of pairing into the void.
+        var identity = store.loadIdentity()
+        if identity == nil {
+            guard var generated = PairingCoreFactory.generateIdentity() else {
+                emit(.failed(.pairingUnavailable))
+                return
+            }
+            generated.uniqueId = uniqueId
+            guard store.saveIdentity(generated) else {
+                emit(.pairingOutcome(.authFailed))
+                return
+            }
+            identity = generated
+        }
+        guard let storedIdentity = identity else {
+            emit(.failed(.pairingUnavailable))
+            return
+        }
+        var identity = storedIdentity
+        identity.uniqueId = uniqueId
+
+        var activeExecutor = PairingHTTPExecutor(hostAddress: host.address,
+                                                 httpsPort: host.httpsPort,
+                                                 identity: identity)
+        guard register(executor: activeExecutor, generation: generation) else {
+            activeExecutor.invalidate()
+            return
+        }
+
+        // Server-info first (kk 3: authoritative for https port, pairing
+        // state and codec; the manual address stays valid either way).
+        let info: StreamingServerInfo
+        do {
+            let data = try await activeExecutor.send(PairingHTTPRequest(
+                path: "/serverinfo", query: "uniqueid=\(uniqueId)",
+                useHttps: false, timeoutMs: 5000))
+            guard let parsed = MoonlightXML.parseServerInfo(data) else {
+                emit(.pairingOutcome(.unreachable))
+                return
+            }
+            info = parsed
+        } catch {
+            if isCurrent(generation) {
+                emit(.pairingOutcome(.unreachable))
+            }
+            return
+        }
+        emit(.serverInfo(info))
+        let httpsPort = info.httpsPort ?? host.httpsPort
+        if httpsPort != host.httpsPort {
+            let replacement = PairingHTTPExecutor(hostAddress: host.address,
+                                                  httpsPort: httpsPort,
+                                                  identity: identity)
+            guard register(executor: replacement, generation: generation) else {
+                replacement.invalidate()
+                return
+            }
+            activeExecutor.invalidate()
+            activeExecutor = replacement
+        }
+
+        // Already paired with this host: prove it with an mTLS HTTPS
+        // server-info pinned to the stored certificate, and skip pairing.
+        // A stale record (host unpaired us, certificate rotated) falls
+        // through to a fresh pairing, which overwrites the record.
+        if let record = store.loadRecord(address: host.address),
+           await isAlreadyPaired(executor: activeExecutor, record: record) {
+            emit(.paired(serverId: info.serverId))
+            emit(.failed(.rendererUnavailable))
+            return
+        }
+
+        // Pairing exchange. The core generated and displays the PIN; when
+        // it did not (host was believed paired but has no usable record),
+        // mint one here and report it so the page can show it.
+        let pairingPin = pin ?? PairingPINSession.randomPIN()
+        if pin == nil {
+            emit(.pairingPin(pairingPin))
+        }
+        guard activeExecutor.clientIdentityAvailable else {
+            emit(.pairingOutcome(.authFailed))
+            return
+        }
+        let deviceName = attempt.configuration.platform == .appleTV
+            ? "NX2Apple-AppleTV" : "NX2Apple-iPhone"
+        // Prefer skipping the C core's own server-info step with the
+        // version we already fetched; if the core rejects that version,
+        // retry letting it fetch server-info itself.
+        let engine = PairingCoreFactory.makeEngine(pin: pairingPin, identity: identity,
+                                                   deviceName: deviceName,
+                                                   appVersion: info.appVersion)
+            ?? PairingCoreFactory.makeEngine(pin: pairingPin, identity: identity,
+                                             deviceName: deviceName,
+                                             appVersion: nil)
+        guard let engine else {
+            emit(.failed(PairingCoreFactory.isAvailable
+                         ? .authFailed : .pairingUnavailable))
+            return
+        }
+        let result = await PairingExchange.run(
+            engine: engine,
+            send: { try await activeExecutor.send($0) },
+            isCancelled: { [weak self] in !(self?.isCurrent(generation) ?? false) })
+        switch result {
+        case .cancelled:
+            return
+        case .paired(let serverCertPem):
+            guard let serverCertPem else {
+                // Success without a certificate to pin is not a usable
+                // pairing; do not mark the host paired.
+                emit(.pairingOutcome(.authFailed))
+                return
+            }
+            let record = PairedHostRecord(address: host.address,
+                                          serverId: info.serverId,
+                                          serverCertPem: serverCertPem,
+                                          httpsPort: httpsPort)
+            guard store.saveRecord(record) else {
+                emit(.pairingOutcome(.authFailed))
+                return
+            }
+            emit(.pairingOutcome(.paired))
+            // Paired and persisted. applist/launch and the video renderer
+            // are the next step; stop honestly instead of pretending to
+            // stream.
+            emit(.failed(.rendererUnavailable))
+        case .outcome(let outcome):
+            emit(.pairingOutcome(outcome))
+        case .failed(let failure):
+            emit(.failed(failure))
+        }
+    }
+
+    /// HTTPS server-info with the client identity, pinned to the stored
+    /// server certificate. True only when the host answers PairStatus 1.
+    private func isAlreadyPaired(executor: PairingHTTPExecutor,
+                                 record: PairedHostRecord) async -> Bool {
+        do {
+            let data = try await executor.send(
+                PairingHTTPRequest(path: "/serverinfo",
+                                   query: "uniqueid=\(uniqueId)",
+                                   useHttps: true, timeoutMs: 5000),
+                pinnedServerCertPem: record.serverCertPem)
+            return MoonlightXML.parseServerInfo(data)?.isPaired == true
+        } catch {
+            return false
+        }
+    }
 }

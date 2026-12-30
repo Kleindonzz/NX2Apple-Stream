@@ -9,14 +9,13 @@ import MoonlightCore
 /// pairing (PIN shown here, typed on the Mac), connecting, connected into the library, and
 /// failure with a retry. The state machine below is the UI contract for the Moonlight core.
 ///
-/// Not yet wired: the Moonlight protocol itself (pairing handshake, RTSP, video decode and
-/// rendering) lives in the Limelight/moonlight-common code (GPL-3.0). Bringing it into
-/// frontend-ios makes the whole iOS/tvOS app GPL-3.0 when distributed; until that integration
-/// lands, connecting ends in the explicit core-unavailable state instead of pretending to
-/// stream. Streaming is built into this launcher; there is no separate client to open.
-/// The Moonlight core (MoonlightCore) drives discovery, pairing with the real PIN, connecting,
-/// streaming and disconnected-with-reason, and marks paired hosts in its host list. Until the
-/// protocol transport is linked, the core reports coreUnavailable instead of pretending.
+/// The Moonlight protocol lives in the Limelight/moonlight-common code (GPL-3.0), which
+/// makes the whole iOS/tvOS app GPL-3.0 when distributed. Streaming is built into this
+/// launcher; there is no separate client to open. The Moonlight core (MoonlightCore)
+/// drives discovery, pairing with the real PIN, connecting, streaming and
+/// disconnected-with-reason, and marks paired hosts in its host list. Pairing is wired;
+/// until applist/launch and the video renderer land, a paired host stops at the explicit
+/// renderer-unavailable failure instead of pretending to stream.
 public struct StreamingView: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var core = StreamingCore()

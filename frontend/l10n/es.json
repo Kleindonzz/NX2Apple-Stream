@@ -2053,6 +2053,7 @@
   "ios.ui.streamingFailedAuth": "El Mac rechazó las credenciales de emparejamiento. Revisa los ajustes de transmisión en el Mac e inténtalo de nuevo.",
   "ios.ui.streamingFailedCredentials": "El Mac aún no tiene credenciales de transmisión. Abre primero los ajustes de transmisión en el Mac.",
   "ios.ui.streamingFailedDropped": "La transmisión se desconectó.",
+  "ios.ui.streamingFailedPairingInProgress": "Another pairing attempt is already in progress on the Mac. Wait a moment and try again.",
   "ios.ui.streamingFailedPairingRejected": "El Mac no aceptó el PIN. Inténtalo de nuevo e introduce el nuevo PIN en el Mac.",
   "ios.ui.streamingFailedPairingTimedOut": "El emparejamiento caducó antes de que el Mac aceptara el PIN.",
   "ios.ui.streamingFailedPairingUnavailable": "El emparejamiento aún no está disponible en esta versión.",

@@ -1,9 +1,9 @@
 import Foundation
 
 /// Core specification from the kk (host) and zhou (UI) interface replies, 2026-12-29.
-/// Everything here is a contract the transport and the page share; the protocol
-/// transport is still a placeholder (crypto not linked), so nothing here pretends
-/// a stream is running.
+/// Everything here is a contract the transport and the page share. Pairing is
+/// implemented in MoonlightPairing.swift; applist/launch and the video renderer
+/// are not, so nothing here pretends a stream is running.
 
 // MARK: - Host app selection (kk 1)
 
@@ -107,15 +107,26 @@ public struct StreamingServerInfo: Equatable, Sendable {
     public var isPaired: Bool?
     /// Codec support as the host reports it; drives HEVC -> H.264 fallback.
     public var supportsHEVC: Bool?
+    /// Host app version from server-info. The pairing exchange hands it to
+    /// the C core so it can skip its own server-info step; nil lets the
+    /// core fetch server-info itself.
+    public var appVersion: String?
+    /// Host state string from server-info (for example the MJOLNIR marker
+    /// legacy hosts report). Kept for diagnostics; pairing does not branch
+    /// on it, the C core handles the unique-id switch itself.
+    public var state: String?
 
     public init(hostName: String? = nil, serverId: String? = nil,
                 httpsPort: UInt16? = nil, isPaired: Bool? = nil,
-                supportsHEVC: Bool? = nil) {
+                supportsHEVC: Bool? = nil, appVersion: String? = nil,
+                state: String? = nil) {
         self.hostName = hostName
         self.serverId = serverId
         self.httpsPort = httpsPort
         self.isPaired = isPaired
         self.supportsHEVC = supportsHEVC
+        self.appVersion = appVersion
+        self.state = state
     }
 }
 

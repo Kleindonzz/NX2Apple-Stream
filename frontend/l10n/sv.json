@@ -2053,6 +2053,7 @@
   "ios.ui.streamingFailedAuth": "Macen avvisade parkopplingsuppgifterna. Kontrollera strömningsinställningarna på Macen och försök igen.",
   "ios.ui.streamingFailedCredentials": "Macen har inga strömningsuppgifter ännu. Öppna strömningsinställningarna på Macen först.",
   "ios.ui.streamingFailedDropped": "Strömmen kopplades från.",
+  "ios.ui.streamingFailedPairingInProgress": "Another pairing attempt is already in progress on the Mac. Wait a moment and try again.",
   "ios.ui.streamingFailedPairingRejected": "Macen accepterade inte PIN-koden. Försök igen och skriv den nya PIN-koden på Macen.",
   "ios.ui.streamingFailedPairingTimedOut": "Parkopplingen tog för lång tid innan Macen accepterade PIN-koden.",
   "ios.ui.streamingFailedPairingUnavailable": "Parkoppling är inte tillgänglig i den här versionen ännu.",

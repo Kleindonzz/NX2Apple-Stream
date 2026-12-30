@@ -2052,6 +2052,7 @@
   "ios.ui.streamingFailedAuth": "The Mac refused the pairing credentials. Check streaming settings on the Mac and try again.",
   "ios.ui.streamingFailedCredentials": "The Mac has no streaming credentials yet. Open streaming settings on the Mac first.",
   "ios.ui.streamingFailedDropped": "The stream disconnected.",
+  "ios.ui.streamingFailedPairingInProgress": "Another pairing attempt is already in progress on the Mac. Wait a moment and try again.",
   "ios.ui.streamingFailedPairingRejected": "The Mac did not accept the PIN. Try again and type the new PIN on the Mac.",
   "ios.ui.streamingFailedPairingTimedOut": "Pairing timed out before the Mac accepted the PIN.",
   "ios.ui.streamingFailedPairingUnavailable": "Pairing is not available in this build yet.",

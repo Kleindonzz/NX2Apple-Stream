@@ -2053,6 +2053,7 @@
   "ios.ui.streamingFailedAuth": "Le Mac a refusé les identifiants de jumelage. Vérifiez les réglages de streaming sur le Mac et réessayez.",
   "ios.ui.streamingFailedCredentials": "Le Mac n'a pas encore d'identifiants de streaming. Ouvrez d'abord les réglages de streaming sur le Mac.",
   "ios.ui.streamingFailedDropped": "Le flux s'est déconnecté.",
+  "ios.ui.streamingFailedPairingInProgress": "Une autre tentative de jumelage est déjà en cours sur le Mac. Attendez un instant et réessayez.",
   "ios.ui.streamingFailedPairingRejected": "Le Mac n'a pas accepté le PIN. Réessayez et saisissez le nouveau PIN sur le Mac.",
   "ios.ui.streamingFailedPairingTimedOut": "Le jumelage a expiré avant que le Mac accepte le PIN.",
   "ios.ui.streamingFailedPairingUnavailable": "Le jumelage n'est pas encore disponible dans cette version.",

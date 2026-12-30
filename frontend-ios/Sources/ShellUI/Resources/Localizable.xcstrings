@@ -4737,6 +4737,70 @@
         }
       }
     },
+    "Another pairing attempt is already in progress on the Mac. Wait a moment and try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf dem Mac läuft bereits ein anderer Koppelversuch. Warte einen Moment und versuche es erneut."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another pairing attempt is already in progress on the Mac. Wait a moment and try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another pairing attempt is already in progress on the Mac. Wait a moment and try again."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une autre tentative de jumelage est déjà en cours sur le Mac. Attendez un instant et réessayez."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another pairing attempt is already in progress on the Mac. Wait a moment and try again."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another pairing attempt is already in progress on the Mac. Wait a moment and try again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another pairing attempt is already in progress on the Mac. Wait a moment and try again."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another pairing attempt is already in progress on the Mac. Wait a moment and try again."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another pairing attempt is already in progress on the Mac. Wait a moment and try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac 上已有一次配对正在进行。稍等片刻再重试。"
+          }
+        }
+      }
+    },
     "App signature expires in %lld hr": {
       "localizations": {
         "de": {

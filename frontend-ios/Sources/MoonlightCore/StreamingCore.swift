@@ -43,7 +43,7 @@ public final class StreamingCore: ObservableObject {
     private static let lastHostKey = "streaming.lastHost"
     private static let pairedHostsKey = "streaming.pairedHosts"
 
-    public init(transport: MoonlightTransport = LimelightTransport(),   // real HTTP seam; pairing step still reports pairingUnavailable honestly
+    public init(transport: MoonlightTransport = LimelightTransport(),   // real server-info and pairing exchange; stops at rendererUnavailable until applist/video land
                 defaults: UserDefaults = .standard) {
         self.transport = transport
         self.defaults = defaults
