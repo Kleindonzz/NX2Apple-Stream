@@ -2,6 +2,10 @@
 
 NX2Apple-Stream 新增串流功能的每次修复、变更都记录在这里，最新在上。上游功能更新见 CHANGELOG.md。
 
+## 2026-12-30
+
+- dev 分支集成两份 patch（用户新规矩：NX 修改与重编只在 dev/nx2apple-dev-app，main 不动）：jielun shell1142，xcodeBuildFailure 摘要改取最后一行匹配错误（此前取第一行），与 ShellInstallTests testOtherXcodeFailuresStillShowTheLastError 期望对齐，分类不变；zhou sv fail.* 瑞典语补译，fail.compileError/signingError/certificateError 的 what/next 由英文占位译为自然瑞典语。集成时发现 dev 的 l10n 同步遗留：de/en/fr/zh 把 dev.compileFailed/certificateFailed 与 fail.*Error 六键错嵌进 _language 对象、es/it/ja/ko/pt-br/sv 缺这八键，一并按 main 1e00f85 的键位与译文修正（十个语言文件与 main 一致）。本地检查见提交说明，Swift 编译与 tests 待 dev 分支 CI 确认，未真机验证。
+
 ## 2026-12-29
 
 - DEV 构建规格改定（用户指令）：不改包名、只改文件名。包内 CFBundleIdentifier 恢复原版 org.nxnative.NSPortBuilder，CFBundleName/CFBundleDisplayName 恢复 NX2Apple，仅 App 文件夹名 NX2Apple DEV.app 与产物 NX2Apple-DEV-macOS-arm64.zip 带 DEV。同 Bundle ID 与原版共用偏好域、不能与原版同时运行，自更新安装目标为同目录 NX2Apple.app，故 DEV 版不要装进 /Applications、不要在 DEV 里点更新或卸载。未编译未真机验证，待本地与线上各跑一份确认。
