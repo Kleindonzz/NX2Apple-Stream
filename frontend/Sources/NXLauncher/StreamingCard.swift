@@ -14,9 +14,12 @@ package struct StreamingCard: View {
     @EnvironmentObject var loc: Localizer
     @State private var pin = ""
     @State private var appleTVPageOpen = false
+    /// Opens the big-screen library overlay (owned by the launcher); nil where there is none (gallery).
+    var onOpenBigScreen: (() -> Void)? = nil
 
-    package init(store: SunshineStore) {
+    package init(store: SunshineStore, onOpenBigScreen: (() -> Void)? = nil) {
         self.store = store
+        self.onOpenBigScreen = onOpenBigScreen
     }
 
     private var statusText: String {
@@ -117,6 +120,20 @@ package struct StreamingCard: View {
                 }
                 .compactFrame(minWidth: 340)
                 .accessibilityLabel(loc.t("stream.displayMode"))
+            }
+            CardDivider()
+            // The big-screen entry: the segmented row above switches the mode (auto / TV / iOS / off)
+            // and this row opens the library in the current mode right away, no client needed.
+            // Switching modes applies at once (the launcher shows, restyles or dismisses the overlay);
+            // off keeps the entry closed until a layout is chosen again.
+            CardRow(loc.t("stream.bigScreenEntry"),
+                    detail: String(format: loc.t("stream.bigScreenCurrent"),
+                                   loc.t("stream.displayMode." + store.displayMode.rawValue)),
+                    detail2: loc.t(store.displayMode == .off ? "stream.bigScreenOffHint" : "stream.bigScreenEntryHint")) {
+                Button(loc.t("stream.bigScreenOpen")) { onOpenBigScreen?() }
+                    .disabled(onOpenBigScreen == nil || store.displayMode == .off)
+                    .padTarget("set.streamBigScreen", scope: "main",
+                               enabled: onOpenBigScreen != nil && store.displayMode != .off) { onOpenBigScreen?() }
             }
             if store.startFailed {
                 CardDivider()

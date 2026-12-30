@@ -30,6 +30,7 @@ struct SettingsPage: View {
     var onBuildFileDetails: (UUID) -> Void = { _ in }   // Details…: the game's Free space sheet, part by part
     var seedCompression: SeedCompressionStore? = nil
     var sunshine: SunshineStore? = nil   // General: StreamingCard
+    var onOpenBigScreen: () -> Void = {}   // General: StreamingCard's big-screen entry opens the launcher overlay
     @Binding var category: SettingsCategory
     @AppStorage(ConsolePrompt.defaultsKey) private var consolePromptOn = true   // ConsoleCoordinator.swift
     @AppStorage(ConsolePrompt.startKey) private var startInConsole = false   // ConsoleCoordinator.swift (#336)
@@ -87,7 +88,7 @@ struct SettingsPage: View {
     @ViewBuilder private var general: some View {
         MissingToolRow(dependencies: dependencies, showTools: showTools)
         appCard(.general)
-        if let sunshine { StreamingCard(store: sunshine) }
+        if let sunshine { StreamingCard(store: sunshine, onOpenBigScreen: onOpenBigScreen) }
         PersonalDefaultsCard()
         appCard(.updates)
     }
