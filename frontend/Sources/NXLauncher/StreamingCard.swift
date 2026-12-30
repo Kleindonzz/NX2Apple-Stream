@@ -14,6 +14,7 @@ package struct StreamingCard: View {
     @EnvironmentObject var loc: Localizer
     @State private var pin = ""
     @State private var appleTVPageOpen = false
+    @State private var clientToRemove: SunshinePairedClient?
     /// Opens the big-screen library overlay (owned by the launcher); nil where there is none (gallery).
     var onOpenBigScreen: (() -> Void)? = nil
 
@@ -235,7 +236,16 @@ package struct StreamingCard: View {
                         : store.pairedClients.isEmpty
                         ? loc.t("stream.pairedClientsNone")
                         : String(format: loc.t("stream.pairedClientsCount"), store.pairedClients.count),
-                    detail2: store.pairedClients.map(\.name).joined(separator: "\n")) { EmptyView() }
+                    detail2: store.removeClientFailed ? loc.t("stream.pairedClientRemoveFailed") : "") { EmptyView() }
+            ForEach(store.pairedClients) { client in
+                CardDivider()
+                CardRow(client.name.isEmpty ? loc.t("stream.pairedClientUnnamed") : client.name,
+                        detail: client.enabled ? "" : loc.t("stream.pairedClientDisabled")) {
+                    if store.removingClientID == client.id { DSSpinner() }
+                    Button(loc.t("stream.pairedClientRemove"), role: .destructive) { clientToRemove = client }
+                        .disabled(store.removingClientID != nil)
+                }
+            }
             CardDivider()
             CardRow(loc.t("stream.permissions"),
                     detail: permissionsUnknown
@@ -253,6 +263,16 @@ package struct StreamingCard: View {
         .onAppear { store.refresh(); store.refreshAppleTVs() }
         .onChange(of: store.pairOutcome) { outcome in
             if outcome == .pinRejected || outcome == .noPendingPairing { pin = "" }
+        }
+        .confirmationDialog(loc.t("stream.pairedClientRemoveConfirm"),
+                            isPresented: Binding(get: { clientToRemove != nil },
+                                                 set: { if !$0 { clientToRemove = nil } }),
+                            titleVisibility: .visible) {
+            Button(loc.t("stream.pairedClientRemove"), role: .destructive) {
+                if let client = clientToRemove { store.removePairedClient(client) }
+                clientToRemove = nil
+            }
+            Button(loc.t("build.cancel"), role: .cancel) { clientToRemove = nil }
         }
         .sheet(isPresented: $appleTVPageOpen) {
             AppleTVBuildView(store: store).environmentObject(loc)

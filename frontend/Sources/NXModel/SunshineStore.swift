@@ -48,6 +48,9 @@ import NXCore
     /// The paired-client list could not be read (no usable credentials, or Sunshine's API
     /// refused): shown as unavailable, never as "none paired" while a client is paired.
     @Published package private(set) var pairedClientsUnavailable = false
+    /// The paired client being removed, and whether the last removal failed.
+    @Published package private(set) var removingClientID: String?
+    @Published package private(set) var removeClientFailed = false
     @Published package private(set) var sessionState: SunshineSessionState = .offline
     /// One paired Apple TV from devicectl's JSON: stable id plus the device's own name
     /// (the plain-text table garbles non-ASCII names and mixes in iPhones).
@@ -504,6 +507,29 @@ import NXCore
     }
 
     /// The pairing page only answers while Sunshine runs, so the card offers it only then.
+    /// Removes one paired client (POST /api/clients/unpair) and reloads the list.
+    package func removePairedClient(_ client: SunshinePairedClient) {
+        guard removingClientID == nil, state.isRunning, let path = state.path,
+              let saved = storedCredentials(for: path) else { removeClientFailed = true; return }
+        removingClientID = client.id
+        removeClientFailed = false
+        Task {
+            let body = try? JSONSerialization.data(withJSONObject: ["uuid": client.id])
+            let ok = await Self.apiRequest(path: "/api/clients/unpair", method: "POST",
+                                           body: body, credentials: saved) != nil
+            if ok {
+                if let data = await Self.apiRequest(path: "/api/clients/list", method: "GET",
+                                                    body: nil, credentials: saved) {
+                    pairedClients = SunshinePairedClient.list(from: data)
+                    pairedClientsUnavailable = false
+                }
+            } else {
+                removeClientFailed = true
+            }
+            removingClientID = nil
+        }
+    }
+
     package func openPairing() {
         guard state.isRunning else { return }
         openURL(Self.pairingURL)
