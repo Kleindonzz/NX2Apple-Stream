@@ -2,6 +2,10 @@
 
 NX2Apple-Stream 新增串流功能的每次修复、变更都记录在这里，最新在上。上游功能更新见 CHANGELOG.md。
 
+## 2026-12-31
+
+- 修复真机配对仍被拒根因（dev 2907d9d 复测）：Sunshine v2026.914 按 uniqueid 保存待配对会话 5 分钟，同一 uniqueid 的第二个 getservercert 直接 409 paired=0，且 GameStream HTTP 服务没有 /unpair 路由（核对 Sunshine nvhttp 路由表，只有 serverinfo/pair），此前客户端交换前发的 /unpair 只会 404、清不掉残留会话。客户端此前用稳定身份 uniqueId 配对，一次取消/失败后 5 分钟内每次重试都被残留会话挡住，Mac 输入的 PIN 落到盐不同的旧会话上被 Sunshine 拒绝，手机报凭据被拒/无响应。修复：每次配对尝试用全新 uniqueId（证书才是 Sunshine 授权的配对身份，uniqueId 只标识待配对会话），删掉无效的预 /unpair；Mac 提交 PIN 选中最新待配对后，DELETE /api/pin 清理本启动台客户端的其它残留待配对（不碰外来 Moonlight 客户端）。未 Apple 编译、未真机验证，待 dev 本地重编后真机复测配对。
+
 ## 2026-12-30
 
 - 修复真机编译 MoonlightCore unlock 异步不可用 3 failures 与界面误报续签失败（jielun，基线 dev 37339b6）：NSLock.lock/unlock 在 Swift 6 async 上下文不可用，真机 xcodebuild 在 LimelightTransport.run 两处（cachedIdentity 读/写）与 PairingHTTPExecutor.send 一处（cancelRequested 复位）报 instance method 'unlock' is unavailable from asynchronous contexts，共 3 failures。改 NSLocking.withLock 同步封装，临界区不变、不跨挂起点，线程安全口径不变；send 的 continuation 闭包里同类一处一并改 withLock 防复发，其余同步上下文的 lock/unlock 不动。界面误报：续签流程此前无条件写 dev.resignFailed（续签失败：…请检查证书），xcodebuild 先编译后签名、shell 源码变更时续签会重编，编译错误也被报成续签失败；改按本次运行完整输出走 BuildFailureClassifier.xcodeBuildFailure 分类，编译报 dev.compileFailed、证书报 dev.certificateFailed、真签名才报续签失败，noteInstallFailure 同样喂完整输出使失败卡片类别一致（此前只喂工具最后一行 error，类别可能丢失）。补 BuildFailureRowsTests 回归（unlock 错误行分类为 compileError）。无新文案键。Linux 未 Apple 编译、未真机验证，待集成 dev 后真机重编确认（重点：MoonlightCore 编译过、续签遇编译错误显示编译失败而非续签失败）。

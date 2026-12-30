@@ -487,24 +487,6 @@ public final class LimelightTransport: MoonlightTransport, @unchecked Sendable {
             return
         }
 
-        // Clear any stale pairing session (or stale pairing for this
-        // uniqueId whose record we no longer hold) before starting: a
-        // previous attempt that died mid-exchange, or a PIN regeneration
-        // that cancelled getservercert, can otherwise leave Sunshine
-        // holding the session so the new attempt is refused or hangs.
-        // Best effort only; a host with nothing to clear answers paired=0.
-        let unpairUuid = UUID().uuidString.lowercased()
-            .filter { $0 != "-" }
-        do {
-            _ = try await activeExecutor.send(PairingHTTPRequest(
-                path: "/unpair",
-                query: "uniqueid=\(effectiveUniqueId)&uuid=\(unpairUuid)",
-                useHttps: false, timeoutMs: 3000))
-        } catch {
-            NSLog("[NX2Apple pairing] pre-pairing unpair failed: %@",
-                  String(describing: error))
-        }
-        guard isCurrent(generation) else { return }
 
         // Pairing exchange. The core generated the PIN; it is reported to
         // the page only when getservercert is dispatched (below), so the
@@ -515,10 +497,21 @@ public final class LimelightTransport: MoonlightTransport, @unchecked Sendable {
         // Prefer skipping the C core's own server-info step with the
         // version we already fetched; if the core rejects that version,
         // retry letting it fetch server-info itself.
-        let engine = PairingCoreFactory.makeEngine(pin: pairingPin, identity: identity,
+        // Sunshine keys pending pairing sessions by uniqueid and keeps a
+        // session for five minutes; there is no /unpair route to clear one
+        // (verified against Sunshine v2026.914 nvhttp routes), and a second
+        // getservercert with the same uniqueid is refused 409 paired=0.
+        // A cancelled or failed attempt therefore blocked every retry with
+        // the stable identity id, and the PIN typed on the Mac landed on
+        // the stale session (different salt) and was rejected. Pair with a
+        // fresh uniqueid per attempt instead: the certificate is the paired
+        // identity Sunshine authorizes, not the uniqueid.
+        var pairingIdentity = identity
+        pairingIdentity.uniqueId = PairingClientIdentity.generateUniqueId()
+        let engine = PairingCoreFactory.makeEngine(pin: pairingPin, identity: pairingIdentity,
                                                    deviceName: deviceName,
                                                    appVersion: info.appVersion)
-            ?? PairingCoreFactory.makeEngine(pin: pairingPin, identity: identity,
+            ?? PairingCoreFactory.makeEngine(pin: pairingPin, identity: pairingIdentity,
                                              deviceName: deviceName,
                                              appVersion: nil)
         guard let engine else {

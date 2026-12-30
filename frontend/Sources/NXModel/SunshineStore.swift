@@ -305,12 +305,13 @@ import NXCore
         var body: [String: Any] = ["pin": pin, "name": "NXStream"]
         var sawPendingList = false
         var selected: SunshinePendingPairing?
+        var pendingList: [SunshinePendingPairing] = []
         for attempt in 0..<20 {
             if let pending = await apiRequest(path: "/api/pin", method: "GET", body: nil,
                                               credentials: credentials) {
                 sawPendingList = true
-                if let pick = SunshinePendingPairing.select(
-                    from: SunshinePendingPairing.list(from: pending)) {
+                pendingList = SunshinePendingPairing.list(from: pending)
+                if let pick = SunshinePendingPairing.select(from: pendingList) {
                     selected = pick
                     break
                 }
@@ -320,6 +321,17 @@ import NXCore
         if let selected {
             body["pairing_id"] = selected.id
             if !selected.name.isEmpty { body["name"] = selected.name }
+            // Cancel the launcher clients' other pending sessions: Sunshine
+            // holds each for five minutes, and a stale one is what a later
+            // PIN used to land on. Only our own clients' sessions, never a
+            // foreign Moonlight client's.
+            for stale in pendingList where stale.id != selected.id
+                && (stale.name == "NX2Apple-iPhone" || stale.name == "NX2Apple-AppleTV") {
+                _ = await apiRequest(path: "/api/pin", method: "DELETE",
+                                     body: try? JSONSerialization.data(
+                                        withJSONObject: ["pairing_id": stale.id]),
+                                     credentials: credentials)
+            }
         } else if sawPendingList {
             return .noPendingPairing   // Sunshine answered: nobody is waiting for this PIN
         }
