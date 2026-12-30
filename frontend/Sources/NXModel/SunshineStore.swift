@@ -222,6 +222,7 @@ import NXCore
                                                  credentials: credentials, typed: typed)
             if pairOutcome == .paired,
                let saved = storedCredentials(for: path) {
+                await Self.cleanupStaleDuplicates(credentials: saved)
                 await Self.ensureLauncherApp(credentials: saved, launcherPath: launcherPath)
             }
             await refresh().value
@@ -329,7 +330,9 @@ import NXCore
             // PIN used to land on. Only our own clients' sessions, never a
             // foreign Moonlight client's.
             for stale in pendingList where stale.id != selected.id
-                && (stale.name == "NX2Apple-iPhone" || stale.name == "NX2Apple-AppleTV") {
+                && (stale.name == "NX2Apple-iPhone" || stale.name == "NX2Apple-AppleTV"
+                    || (!selected.normalizedAddress.isEmpty
+                        && stale.normalizedAddress == selected.normalizedAddress)) {
                 _ = await apiRequest(path: "/api/pin", method: "DELETE",
                                      body: try? JSONSerialization.data(
                                         withJSONObject: ["pairing_id": stale.id]),
@@ -365,6 +368,20 @@ import NXCore
             }
         } catch {
             return .unreachable
+        }
+    }
+
+    /// Drops older same-name pairings after a device pairs again, so the
+    /// paired list does not pile up dead certificates (the three NXStream
+    /// entries). Ported from Solinear (v7ren/solinear, GPL-3.0)
+    /// `stale_duplicates` + unpair loop in apollo.rs. Best effort.
+    private static func cleanupStaleDuplicates(credentials: SunshineCredentials) async {
+        guard let data = await apiRequest(path: "/api/clients/list", method: "GET",
+                                          body: nil, credentials: credentials) else { return }
+        for stale in SunshinePairedClient.staleDuplicates(in: SunshinePairedClient.list(from: data)) {
+            _ = await apiRequest(path: "/api/clients/unpair", method: "POST",
+                                 body: try? JSONSerialization.data(withJSONObject: ["uuid": stale.id]),
+                                 credentials: credentials)
         }
     }
 

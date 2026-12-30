@@ -86,6 +86,17 @@ final class SunshineHostTests: XCTestCase {
         XCTAssertTrue(SunshinePairedClient.list(from: Data("{}".utf8)).isEmpty)
     }
 
+    func testStaleDuplicatesKeepsNewestSameName() {
+        let clients = [
+            SunshinePairedClient(id: "1", name: "NXStream", enabled: true, fingerprint: ""),
+            SunshinePairedClient(id: "2", name: "nxstream (2)", enabled: true, fingerprint: ""),
+            SunshinePairedClient(id: "3", name: "NX2Apple-iPhone", enabled: true, fingerprint: ""),
+        ]
+        XCTAssertEqual(SunshinePairedClient.staleDuplicates(in: clients).map(\.id), ["1"])
+        XCTAssertEqual(SunshinePendingPairing(id: "x", name: "", address: "::ffff:192.168.1.10").normalizedAddress,
+                       "192.168.1.10")
+    }
+
     func testAppsJSONListsEachGameWithItsCommand() throws {
         let data = SunshineApps.json(games: [.init(name: "Example", command: "open /Games/Example.app")])
         let root = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])

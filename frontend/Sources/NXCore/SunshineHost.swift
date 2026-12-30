@@ -342,6 +342,26 @@ package struct SunshinePairedClient: Equatable, Identifiable, Sendable {
                                         fingerprint: cert["fingerprint"] as? String ?? "")
         }
     }
+
+    /// Older pairings of a device that paired again (same name, any case, a
+    /// " (2)" suffix dropped): their certificates are no longer used, so they
+    /// only pile up. The list is oldest first; the newest one stays.
+    /// Ported from Solinear (v7ren/solinear, GPL-3.0) `stale_duplicates`
+    /// in app/src-tauri/src/apollo.rs, translated Rust -> Swift.
+    package static func staleDuplicates(in clients: [SunshinePairedClient]) -> [SunshinePairedClient] {
+        func base(_ client: SunshinePairedClient) -> String {
+            let name = client.name.trimmingCharacters(in: .whitespaces).lowercased()
+            if let open = name.range(of: " (", options: .backwards),
+               name.hasSuffix(")"),
+               Int(name[open.upperBound..<name.index(before: name.endIndex)]) != nil {
+                return String(name[..<open.lowerBound])
+            }
+            return name
+        }
+        return clients.enumerated().compactMap { index, client in
+            clients[(index + 1)...].contains { base($0) == base(client) } ? client : nil
+        }
+    }
 }
 
 /// One pairing request waiting for PIN approval, from GET /api/pin (`pairings`).
@@ -367,6 +387,13 @@ package struct SunshinePendingPairing: Equatable, Sendable {
                                           name: pairing["name"] as? String ?? "",
                                           address: pairing["address"] as? String ?? "")
         }
+    }
+
+    /// Address with an IPv6-mapped prefix stripped, so the same client
+    /// matches however Sunshine reports it. Ported from Solinear
+    /// (v7ren/solinear, GPL-3.0) `pick_pairing` in apollo.rs.
+    package var normalizedAddress: String {
+        address.hasPrefix("::ffff:") ? String(address.dropFirst("::ffff:".count)) : address
     }
 
     /// Which pending request a PIN typed on this Mac belongs to. The launcher's own

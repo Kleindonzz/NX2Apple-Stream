@@ -4,6 +4,8 @@ NX2Apple-Stream 新增串流功能的每次修复、变更都记录在这里，�
 
 ## 2026-12-31
 
+- 直接搬参考案例代码改进配对管理（用户指令）：Solinear（v7ren/solinear，GPL-3.0）apollo.rs 的 stale_duplicates 与 pick_pairing 地址匹配译为 Swift——配对成功后自动 unpair 同名旧配对（已配对列表不再堆积死证书，如此前 3 个 NXStream），提交 PIN 时同地址（IPv6-mapped 归一）残留待配对一并 DELETE 清理；OpenXMB（phenom64/OpenXMB，GPL-3.0）启动台内置 Sunshine PIN 提交作对照。署名记 NOTICE，补 SunshineHostTests 回归。未编译（等用户说编）、未真机验证。
+
 - macOS 设置串流卡已配对客户端改为逐个列表，每行可删除（二次确认，POST /api/clients/unpair 后刷新列表，失败有提示）。未真机验证，待 dev 本地重编后确认。
 - 修复真机配对仍被拒根因（dev 2907d9d 复测）：Sunshine v2026.914 按 uniqueid 保存待配对会话 5 分钟，同一 uniqueid 的第二个 getservercert 直接 409 paired=0，且 GameStream HTTP 服务没有 /unpair 路由（核对 Sunshine nvhttp 路由表，只有 serverinfo/pair），此前客户端交换前发的 /unpair 只会 404、清不掉残留会话。客户端此前用稳定身份 uniqueId 配对，一次取消/失败后 5 分钟内每次重试都被残留会话挡住，Mac 输入的 PIN 落到盐不同的旧会话上被 Sunshine 拒绝，手机报凭据被拒/无响应。修复：每次配对尝试用全新 uniqueId（证书才是 Sunshine 授权的配对身份，uniqueId 只标识待配对会话），删掉无效的预 /unpair；Mac 提交 PIN 选中最新待配对后，DELETE /api/pin 清理本启动台客户端的其它残留待配对（不碰外来 Moonlight 客户端）。未 Apple 编译、未真机验证，待 dev 本地重编后真机复测配对。
 
