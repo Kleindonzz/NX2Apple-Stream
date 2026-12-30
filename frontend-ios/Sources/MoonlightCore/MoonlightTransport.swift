@@ -71,7 +71,7 @@ public protocol MoonlightTransport: AnyObject {
     func sendController(_ state: StreamingControllerState)
 }
 
-/// Placeholder kept as the default until pairing (expat) and the renderer land.
+/// Placeholder for tests and previews; the core default is LimelightTransport.
 /// Reports nothing and claims no availability, so pairing ends in `.coreUnavailable`.
 /// `LimelightTransport` in MoonlightHTTP.swift is the real HTTP seam behind it.
 public extension MoonlightTransport {

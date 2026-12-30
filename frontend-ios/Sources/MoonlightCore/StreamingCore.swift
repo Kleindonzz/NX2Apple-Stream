@@ -43,7 +43,7 @@ public final class StreamingCore: ObservableObject {
     private static let lastHostKey = "streaming.lastHost"
     private static let pairedHostsKey = "streaming.pairedHosts"
 
-    public init(transport: MoonlightTransport = UnavailableMoonlightTransport(),
+    public init(transport: MoonlightTransport = LimelightTransport(),   // real HTTP seam; pairing step still reports pairingUnavailable honestly
                 defaults: UserDefaults = .standard) {
         self.transport = transport
         self.defaults = defaults

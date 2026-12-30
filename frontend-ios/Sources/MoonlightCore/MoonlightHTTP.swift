@@ -238,11 +238,11 @@ public enum MoonlightXML {
     }
 }
 
-/// Transport backed by the real HTTP seam above. It can fetch server-info,
-/// but pairing (expat) and the video renderer are not in this build, so it
-/// honestly reports unavailable and the core lands in `.coreUnavailable`
-/// instead of pretending to pair or stream. It becomes the default only
-/// once Pairing.c and VideoDecoderRenderer land.
+/// Transport backed by the real HTTP seam above, and the core's default:
+/// Moonlight is linked into the frontend-ios build, so pairing starts with a
+/// real server-info fetch. The expat pairing exchange and the video renderer
+/// are not wired yet, so after server-info it honestly reports
+/// `.pairingUnavailable` instead of pretending to pair or stream.
 public final class LimelightTransport: MoonlightTransport {
     public let uniqueId: String
     private var task: URLSessionDataTask?
@@ -251,7 +251,7 @@ public final class LimelightTransport: MoonlightTransport {
         self.uniqueId = uniqueId
     }
 
-    public var isAvailable: Bool { false }
+    public var isAvailable: Bool { true }   // linked in; the pairing step itself reports pairingUnavailable
 
     /// Why this build cannot pair yet, for the page copy.
     public var unavailableFailure: StreamingFailure { .pairingUnavailable }

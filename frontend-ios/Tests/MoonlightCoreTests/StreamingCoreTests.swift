@@ -191,9 +191,9 @@ final class StreamingCoreTests: XCTestCase {
         XCTAssertEqual(core.phase, .idle)
     }
 
-    func testLimelightTransportHonestlyUnavailable() {
+    func testLimelightTransportLinkedInAndHonestAboutPairing() {
         let transport = LimelightTransport(uniqueId: "uid1")
-        XCTAssertFalse(transport.isAvailable)
+        XCTAssertTrue(transport.isAvailable)   // Moonlight is in the build; pairing step reports pairingUnavailable
         XCTAssertEqual(transport.unavailableFailure, .pairingUnavailable)
         XCTAssertEqual(StreamingFailure.pairingUnavailable.localizationKey,
                        "ios.ui.streamingFailedPairingUnavailable")

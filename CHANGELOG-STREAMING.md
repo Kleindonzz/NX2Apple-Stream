@@ -4,6 +4,7 @@ NX2Apple-Stream 新增串流功能的每次修复、变更都记录在这里，�
 
 ## 2026-12-30
 
+- 真机 bug 1 修复（dev 6fa3709 基线）：Moonlight 真正接入 frontend-ios 构建——StreamingCore 默认 transport 改 LimelightTransport（此前 Unavailable 占位，页面落 coreUnavailable），isAvailable=true 先做真实 serverinfo 拉取、配对步仍诚实报 pairingUnavailable；project-shell.yml 的 DmShell/DmShellTV 显式依赖 MoonlightCore product，不只靠 ShellUI 传递链接。Linux 未 Apple 编译、未真机验证，待 dev CI 与真机确认。
 - dev 分支集成两份 patch（用户新规矩：NX 修改与重编只在 dev/nx2apple-dev-app，main 不动）：jielun shell1142，xcodeBuildFailure 摘要改取最后一行匹配错误（此前取第一行），与 ShellInstallTests testOtherXcodeFailuresStillShowTheLastError 期望对齐，分类不变；zhou sv fail.* 瑞典语补译，fail.compileError/signingError/certificateError 的 what/next 由英文占位译为自然瑞典语。集成时发现 dev 的 l10n 同步遗留：de/en/fr/zh 把 dev.compileFailed/certificateFailed 与 fail.*Error 六键错嵌进 _language 对象、es/it/ja/ko/pt-br/sv 缺这八键，一并按 main 1e00f85 的键位与译文修正（十个语言文件与 main 一致）。本地检查见提交说明，Swift 编译与 tests 待 dev 分支 CI 确认，未真机验证。
 
 ## 2026-12-29
