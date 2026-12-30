@@ -6,7 +6,7 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Sync engine (tests read engine/)
         run: python3 tools/engine.py sync
       - name: Full frontend test suite
