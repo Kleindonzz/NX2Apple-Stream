@@ -3673,6 +3673,7 @@
   "stream.pair": "配对",
   "stream.pairFailedAuth": "Sunshine 拒绝了网页用户名或密码，核对后重新配对",
   "stream.pairFailedCredentials": "先填写 Sunshine 网页用户名和密码，再配对",
+  "stream.pairFailedNoPending": "没有客户端在等待配对码。先在手机或电视上开始配对，再输入它显示的 PIN",
   "stream.pairFailedPin": "Sunshine 拒绝了这个配对码，核对数字后在客户端还显示时重试",
   "stream.pairFailedUnreachable": "Sunshine 没有响应，确认它正在运行后重试",
   "stream.pairResult": "配对结果",

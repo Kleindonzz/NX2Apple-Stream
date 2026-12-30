@@ -44,6 +44,27 @@ final class StreamingCoreTests: XCTestCase {
         XCTAssertEqual(defaults.string(forKey: "streaming.lastHost"), "192.168.1.10")
     }
 
+    func testPINShownOnlyWhenTransportDispatchesGetServerCert() async {
+        // No pairingPin event yet: the PIN must not be typeable (phase
+        // stays connecting) until the host holds a pending pairing.
+        let transport = FakeTransport()
+        let core = StreamingCore(transport: transport, defaults: makeDefaults())
+        core.addHost(address: "192.168.1.10")
+        core.startPairing()
+        XCTAssertEqual(core.phase, .connecting)
+        // A second tap while connecting does not restart the attempt.
+        core.startPairing()
+        XCTAssertEqual(core.phase, .connecting)
+        transport.events = [.pairingPin("4321")]
+        // Drive the dispatch event through a fresh attempt on a new core
+        // whose transport reports it, mirroring LimelightTransport.
+        let core2 = StreamingCore(transport: transport, defaults: makeDefaults())
+        core2.addHost(address: "192.168.1.10")
+        core2.startPairing()
+        try? await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(core2.phase, .pairing(pin: "4321"))
+    }
+
     func testFailureCarriesReason() async {
         let transport = FakeTransport()
         transport.events = [.failed(.pairingRejected)]

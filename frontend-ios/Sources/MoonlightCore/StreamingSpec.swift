@@ -74,6 +74,14 @@ public struct PairingPINSession: Equatable, Sendable {
         usedPINs = [first]
     }
 
+    /// A session around a PIN minted elsewhere (the transport's fallback),
+    /// so its lifetime and never-reuse bookkeeping still apply.
+    public init(pin: String, timeoutSeconds: TimeInterval = 120) {
+        self.pin = pin
+        self.usedPINs = [pin]
+        self.timeoutSeconds = timeoutSeconds
+    }
+
     public static func randomPIN() -> String {
         String(format: "%04d", Int.random(in: 0...9999))
     }

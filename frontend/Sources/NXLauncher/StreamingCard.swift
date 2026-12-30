@@ -82,6 +82,7 @@ package struct StreamingCard: View {
         case .working: return loc.t("stream.pairWorking")
         case .paired: return loc.t("stream.pairSuccess")
         case .pinRejected: return loc.t("stream.pairFailedPin")
+        case .noPendingPairing: return loc.t("stream.pairFailedNoPending")
         case .authFailed: return loc.t("stream.pairFailedAuth")
         case .credentialsMissing: return loc.t("stream.pairFailedCredentials")
         case .unreachable: return loc.t("stream.pairFailedUnreachable")
@@ -93,7 +94,7 @@ package struct StreamingCard: View {
         case .idle: return nil
         case .working: return LauncherPalette.building
         case .paired: return LauncherPalette.ready
-        case .pinRejected, .authFailed, .credentialsMissing, .unreachable: return LauncherPalette.danger
+        case .pinRejected, .noPendingPairing, .authFailed, .credentialsMissing, .unreachable: return LauncherPalette.danger
         }
     }
 
@@ -179,7 +180,7 @@ package struct StreamingCard: View {
                         switch store.pairOutcome {
                         case .working: DSSpinner()
                         case .paired: Image(systemName: "checkmark.circle.fill").foregroundStyle(LauncherPalette.ready)
-                        case .pinRejected, .authFailed, .credentialsMissing, .unreachable:
+                        case .pinRejected, .noPendingPairing, .authFailed, .credentialsMissing, .unreachable:
                             Image(systemName: "xmark.circle.fill").foregroundStyle(LauncherPalette.danger)
                         case .idle: EmptyView()
                         }
@@ -234,7 +235,7 @@ package struct StreamingCard: View {
         }
         .onAppear { store.refresh(); store.refreshAppleTVs() }
         .onChange(of: store.pairOutcome) { outcome in
-            if outcome == .pinRejected { pin = "" }
+            if outcome == .pinRejected || outcome == .noPendingPairing { pin = "" }
         }
         .sheet(isPresented: $appleTVPageOpen) {
             AppleTVBuildView(store: store).environmentObject(loc)

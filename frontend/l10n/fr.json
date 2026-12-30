@@ -3673,6 +3673,7 @@
   "stream.pair": "Appairer",
   "stream.pairFailedAuth": "Sunshine a refusé le nom d'utilisateur ou le mot de passe web. Vérifiez-les et réessayez",
   "stream.pairFailedCredentials": "Saisissez d'abord le nom d'utilisateur et le mot de passe web de Sunshine, puis appairez",
+  "stream.pairFailedNoPending": "Aucun client n'attend de code PIN. Lancez d'abord l'appairage sur le téléphone ou la TV, puis saisissez le code affiché",
   "stream.pairFailedPin": "Sunshine a refusé le code PIN. Vérifiez les chiffres et réessayez pendant que le client l'affiche",
   "stream.pairFailedUnreachable": "Sunshine ne répond pas. Vérifiez qu'il est en cours d'exécution et réessayez",
   "stream.pairResult": "Appairage",

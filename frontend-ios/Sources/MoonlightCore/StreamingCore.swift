@@ -157,6 +157,12 @@ public final class StreamingCore: ObservableObject {
     /// Moves phase through pairing(pin) -> connecting -> inLibrary, or failed/coreUnavailable.
     public func startPairing() {
         guard let selectedAddress else { return }
+        // One attempt at a time: a second tap while pairing/connecting must
+        // not restart the exchange under the PIN the user is typing.
+        switch phase {
+        case .pairing, .connecting, .reconnecting, .inLibrary: return
+        case .idle, .failed, .disconnected, .coreUnavailable: break
+        }
         if !savedHosts.contains(where: { $0.address == selectedAddress }) {
             addHost(address: selectedAddress)
         }
@@ -175,32 +181,39 @@ public final class StreamingCore: ObservableObject {
             configuration.pairingPin = nil
             phase = .connecting
         } else {
-            // Client generates the PIN and holds the waiting state (kk 2). A
-            // rejected PIN is never retried: markRejected already minted a new one.
+            // Client generates the PIN (kk 2), but it is only shown once the
+            // transport has actually dispatched getservercert and the host
+            // holds a pending pairing for it (the .pairingPin event). Showing
+            // it at tap time let the user type it on the Mac before Sunshine
+            // had a pending request, and the Mac rejected a correct PIN.
+            // The 120-second lifetime likewise starts at dispatch, not tap.
             if pinSession == nil { pinSession = PairingPINSession() }
             configuration.pairingPin = pinSession?.pin
-            phase = .pairing(pin: pinSession?.pin ?? "")
-            schedulePINTimeout(address: selectedAddress)
+            pinTimeoutTask?.cancel()
+            phase = .connecting
         }
         transport.pairAndConnect(host: host, configuration: configuration) { [weak self] event in
             Task { @MainActor in self?.handle(event, address: selectedAddress) }
         }
     }
 
-    private func schedulePINTimeout(address: String) {
+    /// The 120-second PIN lifetime runs from getservercert dispatch (when
+    /// the PIN becomes typeable on the Mac), and regeneration hides the old
+    /// PIN until the restarted exchange dispatches its getservercert.
+    private func schedulePINTimeout(pin: String) {
         pinTimeoutTask?.cancel()
-        guard let session = pinSession else { return }
+        guard let session = pinSession, session.pin == pin else { return }
         let timeout = session.timeoutSeconds
         pinTimeoutTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(timeout))
             guard !Task.isCancelled, let self,
-                  case .pairing = self.phase, var current = self.pinSession else { return }
+                  self.phase == .pairing(pin: pin),
+                  var current = self.pinSession, current.pin == pin else { return }
             current.regenerate()
             self.pinSession = current
             self.configuration.pairingPin = current.pin
-            self.phase = .pairing(pin: current.pin)
+            self.phase = .connecting
             self.transport.pairingPinRegenerated(current.pin)
-            self.schedulePINTimeout(address: address)
         }
     }
 
@@ -224,11 +237,22 @@ public final class StreamingCore: ObservableObject {
                 pinSession = nil
                 phase = .connecting
             } else if let failure = outcome.failure {
-                if outcome == .pinRejected { pinSession?.markRejected() }
+                // Any terminal pairing failure burns the PIN, not only an
+                // explicit rejection: after authFailed/unreachable the host
+                // may already have consumed or dropped it, and a retry must
+                // never present the same PIN again.
+                pinSession?.markRejected()
                 phase = .failed(failure)
             }
         case .pairingPin(let pin):
+            // Ignore a dispatch event that lands after cancel/failure.
+            guard phase == .connecting || phase == .pairing(pin: pin) else { return }
+            // getservercert is in flight and the host holds a pending
+            // pairing: now the PIN is typeable and its lifetime starts.
+            if pinSession?.pin != pin { pinSession = PairingPINSession(pin: pin) }
+            configuration.pairingPin = pin
             phase = .pairing(pin: pin)
+            schedulePINTimeout(pin: pin)
         case .paired:
             pinTimeoutTask?.cancel()
             pinSession = nil
@@ -250,7 +274,10 @@ public final class StreamingCore: ObservableObject {
             phase = .disconnected(failure)
         case .failed(let failure):
             pinTimeoutTask?.cancel()
-            if failure == .pairingRejected { pinSession?.markRejected() }
+            // Burn the PIN on every terminal failure (see pairingOutcome).
+            // After a successful pairing pinSession is already nil, so the
+            // rendererUnavailable stop does not mint a spurious PIN.
+            pinSession?.markRejected()
             phase = .failed(failure)
         }
     }
@@ -308,7 +335,6 @@ public final class StreamingCore: ObservableObject {
               selectedAddress != nil else { return }
         let kind = lastDisconnect
         let attempt = reconnectState.attempt + 1
-        phase = .connecting
         startPairing()
         // startPairing resets disconnect context, restore it for real progress.
         lastDisconnect = kind

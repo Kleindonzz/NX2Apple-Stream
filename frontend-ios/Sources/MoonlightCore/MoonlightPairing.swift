@@ -341,6 +341,16 @@ public enum PairingExchange {
                            isCancelled: () -> Bool = { Task.isCancelled }) async -> PairingExchangeResult {
         var prevBody: Data?
         var pinnedServerCertPem: String?
+        // A terminal missing-response only means "host unreachable" when
+        // the transport actually failed to reach it. An HTTP error status,
+        // a certificate mismatch or an empty body means the Mac answered
+        // and refused, which must not be reported as no response.
+        var hostRefused = false
+        // Once the engine emits a second /pair request, getservercert has
+        // returned paired=1: the PIN was accepted, so a later paired=0
+        // (serverError) is a credential failure, not a rejected PIN.
+        var pairRequestsSent = 0
+        var pinAccepted = false
         for _ in 0..<maxSteps {
             if isCancelled() { return .cancelled }
             switch engine.nextStep(prevBody: prevBody) {
@@ -348,7 +358,13 @@ public enum PairingExchange {
                 if status == PairingStatus.ok {
                     return .paired(serverCertPem: pinnedServerCertPem)
                 }
+                if status == PairingStatus.missingResponse, hostRefused {
+                    return .outcome(.authFailed)
+                }
                 if let outcome = PairingStatus.outcome(forStatus: status) {
+                    if outcome == .pinRejected, pinAccepted {
+                        return .outcome(.authFailed)
+                    }
                     return .outcome(outcome)
                 }
                 return .failed(PairingStatus.failure(forStatus: status) ?? .authFailed)
@@ -356,13 +372,26 @@ public enum PairingExchange {
                 if request.useHttps, let certPem = request.unverifiedCertPem {
                     pinnedServerCertPem = certPem
                 }
+                if request.path == "/pair" {
+                    pairRequestsSent += 1
+                    if pairRequestsSent > 1 { pinAccepted = true }
+                }
                 do {
                     let body = try await send(request)
-                    // An empty body is a missing response to the C core.
+                    // An empty body is a missing response to the C core,
+                    // but the host did answer: refused, not unreachable.
+                    if body.isEmpty { hostRefused = true }
                     prevBody = body.isEmpty ? nil : body
                 } catch {
                     if isCancelled() || error is CancellationError {
                         return .cancelled
+                    }
+                    if let transportError = error as? PairingTransportError {
+                        switch transportError {
+                        case .httpStatus, .certificateMismatch,
+                             .clientIdentityUnavailable, .invalidRequest:
+                            hostRefused = true
+                        }
                     }
                     prevBody = nil
                 }
@@ -553,6 +582,7 @@ public final class PairingHTTPExecutor: @unchecked Sendable {
     private let session: URLSession
     private let lock = NSLock()
     private var currentTask: URLSessionDataTask?
+    private var cancelRequested = false
 
     /// Whether the client identity could be installed in the Keychain for
     /// mTLS. Without it the final HTTPS pairchallenge cannot succeed, so
@@ -588,33 +618,49 @@ public final class PairingHTTPExecutor: @unchecked Sendable {
         let pinPem = pinnedServerCertPem ?? request.unverifiedCertPem
         delegate.pinnedServerCertDer = pinPem.flatMap { PairingPEM.derData(fromPem: $0) }
         delegate.certificateMismatch = false
-        return try await withCheckedThrowingContinuation { continuation in
-            let task = session.dataTask(with: urlRequest) { [weak self] data, response, error in
-                self?.clearCurrentTask()
-                if let error {
-                    if self?.delegate.certificateMismatch == true {
-                        continuation.resume(throwing: PairingTransportError.certificateMismatch)
-                    } else {
-                        continuation.resume(throwing: error)
+        lock.lock()
+        cancelRequested = false
+        lock.unlock()
+        // Cancellation must reach the URLSession task itself: the
+        // getservercert request blocks for up to 180 seconds, and a
+        // restarted exchange (PIN regeneration, retry) must not leave the
+        // old connection holding Sunshine's pairing session while the new
+        // attempt starts. withTaskCancellationHandler plus the
+        // cancelRequested flag close the create/assign race in cancel().
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                let task = session.dataTask(with: urlRequest) { [weak self] data, response, error in
+                    self?.clearCurrentTask()
+                    if let error {
+                        if self?.delegate.certificateMismatch == true {
+                            continuation.resume(throwing: PairingTransportError.certificateMismatch)
+                        } else {
+                            continuation.resume(throwing: error)
+                        }
+                        return
                     }
-                    return
+                    if let http = response as? HTTPURLResponse,
+                       !(200..<300).contains(http.statusCode) {
+                        continuation.resume(throwing: PairingTransportError.httpStatus(http.statusCode))
+                        return
+                    }
+                    continuation.resume(returning: data ?? Data())
                 }
-                if let http = response as? HTTPURLResponse,
-                   !(200..<300).contains(http.statusCode) {
-                    continuation.resume(throwing: PairingTransportError.httpStatus(http.statusCode))
-                    return
-                }
-                continuation.resume(returning: data ?? Data())
+                lock.lock()
+                currentTask = task
+                let shouldCancel = cancelRequested || Task.isCancelled
+                lock.unlock()
+                if shouldCancel { task.cancel() }
+                task.resume()
             }
-            lock.lock()
-            currentTask = task
-            lock.unlock()
-            task.resume()
+        } onCancel: { [weak self] in
+            self?.cancel()
         }
     }
 
     public func cancel() {
         lock.lock()
+        cancelRequested = true
         let task = currentTask
         lock.unlock()
         task?.cancel()
@@ -690,6 +736,7 @@ enum PairingKeychainIdentity {
         guard let certDer = PairingPEM.derData(fromPem: identity.clientCertPem),
               let keyDer = PairingPEM.derData(fromPem: identity.clientKeyPem),
               let certificate = SecCertificateCreateWithData(nil, certDer as CFData) else {
+            NSLog("[NX2Apple pairing] client certificate PEM did not parse")
             return nil
         }
         // LiGenerateClientKeyPair emits RSA; SecKeyCreateWithData accepts
@@ -699,8 +746,12 @@ enum PairingKeychainIdentity {
             kSecAttrKeyType as String: kSecAttrKeyTypeRSA,
             kSecAttrKeyClass as String: kSecAttrKeyClassPrivate,
         ]
+        var keyError: Unmanaged<CFError>?
         guard let privateKey = SecKeyCreateWithData(keyDer as CFData,
-                                                    keyAttributes as CFDictionary, nil) else {
+                                                    keyAttributes as CFDictionary,
+                                                    &keyError) else {
+            NSLog("[NX2Apple pairing] client private key import failed: %@",
+                  String(describing: keyError?.takeRetainedValue()))
             return nil
         }
         deleteItems()
@@ -716,7 +767,11 @@ enum PairingKeychainIdentity {
                                kSecValueRef as String: certificate] as CFDictionary)
             certStatus = SecItemAdd(certAttributes as CFDictionary, nil)
         }
-        guard certStatus == errSecSuccess else { return nil }
+        guard certStatus == errSecSuccess else {
+            NSLog("[NX2Apple pairing] client certificate Keychain add failed: %d",
+                  Int(certStatus))
+            return nil
+        }
         let keyItemAttributes: [String: Any] = [
             kSecClass as String: kSecClassKey,
             kSecValueRef as String: privateKey,
@@ -731,6 +786,8 @@ enum PairingKeychainIdentity {
             keyStatus = SecItemAdd(keyItemAttributes as CFDictionary, nil)
         }
         guard keyStatus == errSecSuccess else {
+            NSLog("[NX2Apple pairing] client key Keychain add failed: %d",
+                  Int(keyStatus))
             deleteItems()
             return nil
         }
@@ -771,8 +828,10 @@ enum PairingKeychainIdentity {
             kSecMatchLimit as String: kSecMatchLimitOne,
         ]
         var result: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        guard status == errSecSuccess,
               let result, CFGetTypeID(result) == SecIdentityGetTypeID() else {
+            NSLog("[NX2Apple pairing] client identity query failed: %d", Int(status))
             return nil
         }
         return unsafeBitCast(result, to: SecIdentity.self)

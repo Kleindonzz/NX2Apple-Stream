@@ -344,6 +344,45 @@ package struct SunshinePairedClient: Equatable, Identifiable, Sendable {
     }
 }
 
+/// One pairing request waiting for PIN approval, from GET /api/pin (`pairings`).
+/// Sunshine holds one per client that started the Moonlight pairing exchange and
+/// has not finished it, so retries and abandoned attempts leave several behind.
+package struct SunshinePendingPairing: Equatable, Sendable {
+    package let id: String
+    package let name: String
+    package let address: String
+    package init(id: String, name: String, address: String) {
+        self.id = id
+        self.name = name
+        self.address = address
+    }
+
+    /// Parses the /api/pin body. Pure, so a test feeds it JSON text.
+    package static func list(from data: Data) -> [SunshinePendingPairing] {
+        guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let pairings = root["pairings"] as? [[String: Any]] else { return [] }
+        return pairings.compactMap { pairing in
+            guard let id = pairing["id"] as? String, !id.isEmpty else { return nil }
+            return SunshinePendingPairing(id: id,
+                                          name: pairing["name"] as? String ?? "",
+                                          address: pairing["address"] as? String ?? "")
+        }
+    }
+
+    /// Which pending request a PIN typed on this Mac belongs to. The launcher's own
+    /// clients report NX2Apple-iPhone / NX2Apple-AppleTV, and the newest such request
+    /// is the one whose PIN is on screen now: applying the PIN to the first entry
+    /// instead put it on a stale session from an earlier attempt, Sunshine answered
+    /// status false, and the phone reported its credentials refused. A single pending
+    /// request of any name is unambiguous (a stock Moonlight client). Several
+    /// foreign requests with no launcher client among them are not guessed at.
+    package static func select(from pairings: [SunshinePendingPairing]) -> SunshinePendingPairing? {
+        let own = pairings.filter { $0.name == "NX2Apple-iPhone" || $0.name == "NX2Apple-AppleTV" }
+        if let newest = own.last { return newest }
+        return pairings.count == 1 ? pairings.first : nil
+    }
+}
+
 /// Whether a client is streaming right now. Sunshine's API has no session endpoint the
 /// launcher can poll, so `streaming` is reserved and never reported yet: running reads
 /// `available`, stopped or missing reads `offline`. The UI must not show a live session

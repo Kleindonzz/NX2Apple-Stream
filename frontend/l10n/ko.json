@@ -3673,6 +3673,7 @@
   "stream.pair": "Pair",
   "stream.pairFailedAuth": "Sunshine refused the web username or password. Check them and pair again",
   "stream.pairFailedCredentials": "Type the Sunshine web username and password first, then pair",
+  "stream.pairFailedNoPending": "No client is waiting for a PIN. Start pairing on the phone or TV first, then type the PIN it shows",
   "stream.pairFailedPin": "Sunshine refused the PIN. Check the digits and try again while the client still shows it",
   "stream.pairFailedUnreachable": "Sunshine did not answer. Make sure it is running and try again",
   "stream.pairResult": "Pairing",

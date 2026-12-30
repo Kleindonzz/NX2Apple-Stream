@@ -257,6 +257,10 @@ public final class LimelightTransport: MoonlightTransport, @unchecked Sendable {
     private let store: PairingCredentialStore
     private let lock = NSLock()
     private var generation = 0
+    /// Identity kept in memory so a Keychain save failure does not mint a
+    /// fresh client certificate on every retry (Sunshine would see a new
+    /// client each time and the paired list would grow/conflict).
+    private var cachedIdentity: PairingClientIdentity?
     private var attempt: Attempt?
     private var task: Task<Void, Never>?
     private var executor: PairingHTTPExecutor?
@@ -379,28 +383,39 @@ public final class LimelightTransport: MoonlightTransport, @unchecked Sendable {
         }
         let host = attempt.host
 
-        // Client identity: generate once, keep in the Keychain. Without a
-        // persisted identity a successful pairing would pair the host
-        // against a certificate this device then forgets, so a store
-        // failure stops here instead of pairing into the void.
-        var identity = store.loadIdentity()
+        // Client identity: generate once, keep in the Keychain, and cache
+        // it in memory so a store failure neither stops pairing before
+        // getservercert nor mints a fresh certificate on every retry.
+        lock.lock()
+        let cached = cachedIdentity
+        lock.unlock()
+        var identity = store.loadIdentity() ?? cached
         if identity == nil {
             guard var generated = PairingCoreFactory.generateIdentity() else {
+                NSLog("[NX2Apple pairing] client identity generation unavailable")
                 emit(.failed(.pairingUnavailable))
                 return
             }
             generated.uniqueId = uniqueId
-            guard store.saveIdentity(generated) else {
-                emit(.pairingOutcome(.authFailed))
-                return
+            if !store.saveIdentity(generated) {
+                // Keep pairing with the in-memory identity instead of
+                // failing before getservercert is ever sent (which left
+                // the Mac rejecting a PIN with no pending request). The
+                // cache makes retries reuse this same certificate.
+                NSLog("[NX2Apple pairing] client identity Keychain save failed, keeping in memory")
             }
             identity = generated
         }
-        guard var identity = identity else {
+        guard let identity = identity else {
             emit(.failed(.pairingUnavailable))
             return
         }
-        identity.uniqueId = uniqueId
+        lock.lock()
+        cachedIdentity = identity
+        lock.unlock()
+        // The stored identity's uniqueId is authoritative once an identity
+        // exists; never silently swap it under the paired certificate.
+        let effectiveUniqueId = identity.uniqueId
 
         var activeExecutor = PairingHTTPExecutor(hostAddress: host.address,
                                                  httpsPort: host.httpsPort,
@@ -415,19 +430,32 @@ public final class LimelightTransport: MoonlightTransport, @unchecked Sendable {
         let info: StreamingServerInfo
         do {
             let data = try await activeExecutor.send(PairingHTTPRequest(
-                path: "/serverinfo", query: "uniqueid=\(uniqueId)",
+                path: "/serverinfo", query: "uniqueid=\(effectiveUniqueId)",
                 useHttps: false, timeoutMs: 5000))
             guard let parsed = MoonlightXML.parseServerInfo(data) else {
-                emit(.pairingOutcome(.unreachable))
+                NSLog("[NX2Apple pairing] serverinfo reply did not parse")
+                emit(.pairingOutcome(.authFailed))
                 return
             }
             info = parsed
         } catch {
+            NSLog("[NX2Apple pairing] serverinfo fetch failed: %@",
+                  String(describing: error))
             if isCurrent(generation) {
-                emit(.pairingOutcome(.unreachable))
+                // An HTTP refusal is the Mac answering, not silence.
+                if let transportError = error as? PairingTransportError,
+                   case .httpStatus = transportError {
+                    emit(.pairingOutcome(.authFailed))
+                } else {
+                    emit(.pairingOutcome(.unreachable))
+                }
             }
             return
         }
+        NSLog("[NX2Apple pairing] serverinfo appversion=%@ paired=%@ httpsPort=%@",
+              info.appVersion ?? "nil",
+              info.isPaired.map { String(describing: $0) } ?? "nil",
+              info.httpsPort.map { String(describing: $0) } ?? "nil")
         emit(.serverInfo(info))
         let httpsPort = info.httpsPort ?? host.httpsPort
         if httpsPort != host.httpsPort {
@@ -447,23 +475,42 @@ public final class LimelightTransport: MoonlightTransport, @unchecked Sendable {
         // A stale record (host unpaired us, certificate rotated) falls
         // through to a fresh pairing, which overwrites the record.
         if let record = store.loadRecord(address: host.address),
-           await isAlreadyPaired(executor: activeExecutor, record: record) {
+           await isAlreadyPaired(executor: activeExecutor, record: record,
+                                 uniqueId: effectiveUniqueId) {
             emit(.paired(serverId: info.serverId))
             emit(.failed(.rendererUnavailable))
             return
         }
 
-        // Pairing exchange. The core generated and displays the PIN; when
-        // it did not (host was believed paired but has no usable record),
-        // mint one here and report it so the page can show it.
-        let pairingPin = pin ?? PairingPINSession.randomPIN()
-        if pin == nil {
-            emit(.pairingPin(pairingPin))
-        }
         guard activeExecutor.clientIdentityAvailable else {
+            NSLog("[NX2Apple pairing] client identity unavailable for mTLS")
             emit(.pairingOutcome(.authFailed))
             return
         }
+
+        // Clear any stale pairing session (or stale pairing for this
+        // uniqueId whose record we no longer hold) before starting: a
+        // previous attempt that died mid-exchange, or a PIN regeneration
+        // that cancelled getservercert, can otherwise leave Sunshine
+        // holding the session so the new attempt is refused or hangs.
+        // Best effort only; a host with nothing to clear answers paired=0.
+        let unpairUuid = UUID().uuidString.lowercased()
+            .filter { $0 != "-" }
+        do {
+            _ = try await activeExecutor.send(PairingHTTPRequest(
+                path: "/unpair",
+                query: "uniqueid=\(effectiveUniqueId)&uuid=\(unpairUuid)",
+                useHttps: false, timeoutMs: 3000))
+        } catch {
+            NSLog("[NX2Apple pairing] pre-pairing unpair failed: %@",
+                  String(describing: error))
+        }
+        guard isCurrent(generation) else { return }
+
+        // Pairing exchange. The core generated the PIN; it is reported to
+        // the page only when getservercert is dispatched (below), so the
+        // user cannot type it on the Mac before a pending pairing exists.
+        let pairingPin = pin ?? PairingPINSession.randomPIN()
         let deviceName = attempt.configuration.platform == .appleTV
             ? "NX2Apple-AppleTV" : "NX2Apple-iPhone"
         // Prefer skipping the C core's own server-info step with the
@@ -476,14 +523,23 @@ public final class LimelightTransport: MoonlightTransport, @unchecked Sendable {
                                              deviceName: deviceName,
                                              appVersion: nil)
         guard let engine else {
+            NSLog("[NX2Apple pairing] pairing engine allocation failed")
             emit(.failed(PairingCoreFactory.isAvailable
                          ? .authFailed : .pairingUnavailable))
             return
         }
         let result = await PairingExchange.run(
             engine: engine,
-            send: { try await activeExecutor.send($0) },
+            send: { request in
+                if request.path == "/pair",
+                   request.query?.contains("phrase=getservercert") == true {
+                    emit(.pairingPin(pairingPin))
+                }
+                return try await activeExecutor.send(request)
+            },
             isCancelled: { [weak self] in !(self?.isCurrent(generation) ?? false) })
+        NSLog("[NX2Apple pairing] exchange finished: %@",
+              String(describing: result))
         switch result {
         case .cancelled:
             return
@@ -517,7 +573,8 @@ public final class LimelightTransport: MoonlightTransport, @unchecked Sendable {
     /// HTTPS server-info with the client identity, pinned to the stored
     /// server certificate. True only when the host answers PairStatus 1.
     private func isAlreadyPaired(executor: PairingHTTPExecutor,
-                                 record: PairedHostRecord) async -> Bool {
+                                 record: PairedHostRecord,
+                                 uniqueId: String) async -> Bool {
         do {
             let data = try await executor.send(
                 PairingHTTPRequest(path: "/serverinfo",

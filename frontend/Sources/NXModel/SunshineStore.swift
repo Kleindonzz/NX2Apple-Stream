@@ -25,6 +25,7 @@ import NXCore
         case working
         case paired
         case pinRejected        // Sunshine answered but refused the PIN (wrong or expired)
+        case noPendingPairing   // no client was waiting for a PIN (not started, or already timed out)
         case authFailed         // the web credentials were refused
         case credentialsMissing // external install and no web account typed yet
         case unreachable        // Sunshine's API did not answer
@@ -296,18 +297,35 @@ import NXCore
 
     private static func postPIN(_ pin: String, credentials: SunshineCredentials) async -> PairOutcome {
         // Current Sunshine wants the pending pairing request named: GET /api/pin lists them.
-        // Older builds answer 404 there and take the PIN alone, so an empty answer falls back.
+        // The client shows its PIN before its pairing session necessarily reaches Sunshine
+        // (it fetches server-info and loads its identity first), so wait for the session to
+        // appear instead of refusing at once, and pick this launcher's newest session, not
+        // whatever stale attempt happens to be first. Older builds answer 404 on the GET
+        // and take the PIN alone, so never seeing a list falls back to that.
         var body: [String: Any] = ["pin": pin, "name": "NXStream"]
-        if let pending = await apiRequest(path: "/api/pin", method: "GET", body: nil,
-                                          credentials: credentials),
-           let list = (try? JSONSerialization.jsonObject(with: pending)) as? [String: Any],
-           let pairings = list["pairings"] as? [[String: Any]] {
-            guard let first = pairings.first, let id = first["id"] as? String else {
-                return .pinRejected   // no client is waiting for this PIN any more
+        var sawPendingList = false
+        var selected: SunshinePendingPairing?
+        for attempt in 0..<20 {
+            if let pending = await apiRequest(path: "/api/pin", method: "GET", body: nil,
+                                              credentials: credentials) {
+                sawPendingList = true
+                if let pick = SunshinePendingPairing.select(
+                    from: SunshinePendingPairing.list(from: pending)) {
+                    selected = pick
+                    break
+                }
             }
-            body["pairing_id"] = id
+            if attempt < 19 { try? await Task.sleep(nanoseconds: 1_000_000_000) }
         }
-        var request = URLRequest(url: pinAPIURL, timeoutInterval: 30)
+        if let selected {
+            body["pairing_id"] = selected.id
+            if !selected.name.isEmpty { body["name"] = selected.name }
+        } else if sawPendingList {
+            return .noPendingPairing   // Sunshine answered: nobody is waiting for this PIN
+        }
+        // Sunshine holds the POST open until the Moonlight handshake finishes or its
+        // ping_timeout passes, so the request must outlast that, not cut it at 30s.
+        var request = URLRequest(url: pinAPIURL, timeoutInterval: 90)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         let basic = Data("\(credentials.username):\(credentials.password)".utf8).base64EncodedString()

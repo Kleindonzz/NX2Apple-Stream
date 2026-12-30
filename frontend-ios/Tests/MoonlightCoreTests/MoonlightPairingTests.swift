@@ -112,13 +112,48 @@ final class MoonlightPairingTests: XCTestCase {
     }
 
     func testExchangeEmptyBodyCountsAsMissingResponse() async {
+        // The host answered with an empty body: refused, not unreachable.
         let engine = ScriptedEngine(steps: [
             .send(PairingHTTPRequest(path: "/serverinfo", useHttps: false, timeoutMs: 5000)),
             .finished(status: PairingStatus.missingResponse),
         ])
         let result = await PairingExchange.run(engine: engine, send: { _ in Data() })
-        XCTAssertEqual(result, .outcome(.unreachable))
+        XCTAssertEqual(result, .outcome(.authFailed))
         XCTAssertNil(engine.fedBodies[1])
+    }
+
+    func testExchangeHTTPRefusalIsNotUnreachable() async {
+        // Sunshine answered with an HTTP error: the Mac responded and
+        // refused, so this must not surface as "Mac did not answer".
+        let engine = ScriptedEngine(steps: [
+            .send(PairingHTTPRequest(path: "/pair", query: "phrase=getservercert",
+                                     useHttps: false, timeoutMs: 0)),
+            .send(PairingHTTPRequest(path: "/unpair", useHttps: false, timeoutMs: 5000)),
+            .finished(status: PairingStatus.missingResponse),
+        ])
+        var attempts = 0
+        let result = await PairingExchange.run(engine: engine, send: { _ in
+            attempts += 1
+            if attempts == 1 { throw PairingTransportError.httpStatus(401) }
+            return Data("<root/>".utf8)
+        })
+        XCTAssertEqual(result, .outcome(.authFailed))
+    }
+
+    func testExchangeServerErrorAfterPinAcceptedIsAuthFailed() async {
+        // getservercert already returned paired=1 (the engine moved on to
+        // clientchallenge), so a later paired=0 is a credential failure,
+        // not a rejected PIN.
+        let engine = ScriptedEngine(steps: [
+            .send(PairingHTTPRequest(path: "/pair", query: "phrase=getservercert",
+                                     useHttps: false, timeoutMs: 0)),
+            .send(PairingHTTPRequest(path: "/pair", query: "clientchallenge=ab",
+                                     useHttps: false, timeoutMs: 5000)),
+            .finished(status: PairingStatus.serverError),
+        ])
+        let result = await PairingExchange.run(engine: engine,
+                                               send: { _ in Data("<root/>".utf8) })
+        XCTAssertEqual(result, .outcome(.authFailed))
     }
 
     // MARK: - Request construction

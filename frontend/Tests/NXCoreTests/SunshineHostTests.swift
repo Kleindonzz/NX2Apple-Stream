@@ -94,4 +94,20 @@ final class SunshineHostTests: XCTestCase {
         XCTAssertEqual(apps[0]["name"] as? String, "Example")
         XCTAssertEqual(apps[0]["cmd"] as? String, "open /Games/Example.app")
     }
+
+    func testPendingPairingSelectsNewestLauncherClientNotFirstStale() {
+        let json = Data("""
+        {"pairings":[
+          {"id":"stale","name":"NXStream","address":"192.168.1.9"},
+          {"id":"old","name":"NX2Apple-iPhone","address":"192.168.1.10"},
+          {"id":"new","name":"NX2Apple-iPhone","address":"192.168.1.10"}]}
+        """.utf8)
+        let pending = SunshinePendingPairing.list(from: json)
+        XCTAssertEqual(pending.count, 3)
+        XCTAssertEqual(SunshinePendingPairing.select(from: pending)?.id, "new")
+        // A single foreign client is unambiguous, several are not guessed at.
+        XCTAssertEqual(SunshinePendingPairing.select(from: [pending[0]])?.id, "stale")
+        XCTAssertNil(SunshinePendingPairing.select(from: [pending[0], pending[0]]))
+        XCTAssertNil(SunshinePendingPairing.select(from: []))
+    }
 }

@@ -3674,6 +3674,7 @@
   "stream.pair": "Koppeln",
   "stream.pairFailedAuth": "Sunshine hat Benutzername oder Passwort abgelehnt. Prüfen und erneut koppeln",
   "stream.pairFailedCredentials": "Zuerst Sunshine-Benutzername und Passwort eingeben, dann koppeln",
+  "stream.pairFailedNoPending": "Kein Client wartet auf eine PIN. Zuerst auf dem Handy oder TV die Kopplung starten, dann die angezeigte PIN eingeben",
   "stream.pairFailedPin": "Sunshine hat die PIN abgelehnt. Ziffern prüfen und erneut versuchen, solange der Client sie zeigt",
   "stream.pairFailedUnreachable": "Sunshine antwortet nicht. Sicherstellen, dass es läuft, und erneut versuchen",
   "stream.pairResult": "Kopplung",
