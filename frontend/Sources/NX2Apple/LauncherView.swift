@@ -379,6 +379,11 @@ struct LauncherView: View {
             page = .library   // a streaming client opened the launcher: the stream shows the game library
             if stores.sunshine.displayMode != .off { streamOverlay = true }
         }
+        .onChange(of: stores.sunshine.sessionState) { state in
+            // The client went away: do not leave the big-screen library up on the Mac.
+            // Only offline dismisses; unknown/streaming keep the current presentation.
+            if state == .offline { streamOverlay = false }
+        }
         .onChange(of: stores.sunshine.displayMode) { mode in
             // The setting applies at once, also from the streamed settings page: off
             // dismisses the library overlay, a layout shows it while Sunshine runs.

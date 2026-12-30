@@ -17,28 +17,40 @@ struct StreamingLibraryView: View {
     @State private var focus = 0
     @State private var keyMonitor: Any?
     @State private var stickLatched = false
+    @State private var confirmingExit = false
+    @State private var notReadyFlash = false
 
     private var columns: Int { mode == .ios ? 6 : 5 }
-    private var titleSize: CGFloat { mode == .ios ? 20 : 34 }
-    private var nameSize: CGFloat { mode == .ios ? 14 : 20 }
+    /// TV type and spacing scale with the 16:9 stage (designed at 1920 wide), clamped so a
+    /// small window stays usable and a 4K TV still gets viewing-distance type. iOS is fixed.
+    private func scale(_ stageWidth: CGFloat) -> CGFloat {
+        mode == .ios ? 1 : min(1.6, max(0.6, stageWidth / 1920))
+    }
+    private func titleSize(_ stageWidth: CGFloat) -> CGFloat { mode == .ios ? 20 : 34 * scale(stageWidth) }
+    private func nameSize(_ stageWidth: CGFloat) -> CGFloat { mode == .ios ? 14 : 20 * scale(stageWidth) }
 
     var body: some View {
         GeometryReader { geo in
-            VStack(alignment: .leading, spacing: mode == .ios ? 16 : 28) {
+            // TV mode is a true 16:9 stage in both dimensions, letterboxed and centred on
+            // any window shape; iOS mode fills the window like the iOS launcher.
+            let stageWidth = mode == .ios ? geo.size.width : min(geo.size.width, geo.size.height * 16 / 9)
+            let stageHeight = mode == .ios ? geo.size.height : stageWidth * 9 / 16
+            let name = nameSize(stageWidth)
+            VStack(alignment: .leading, spacing: mode == .ios ? 16 : 28 * scale(stageWidth)) {
                 HStack {
                     Text(loc.t("stream.libraryTitle"))
-                        .font(.system(size: titleSize, weight: .bold))
+                        .font(.system(size: titleSize(stageWidth), weight: .bold))
                     Spacer()
                     Text(loc.t("stream.libraryHint"))
-                        .font(.system(size: nameSize - 2))
+                        .font(.system(size: name - 2))
                         .foregroundStyle(.secondary)
-                    Button(loc.t("stream.libraryExit")) { onExit() }
-                        .font(.system(size: nameSize - 2))
+                    Button(loc.t("stream.libraryExit")) { requestExit() }
+                        .font(.system(size: name - 2))
                 }
                 if games.isEmpty {
                     Spacer()
                     Text(loc.t("stream.libraryEmpty"))
-                        .font(.system(size: nameSize + 2))
+                        .font(.system(size: name + 2))
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity)
                     Spacer()
@@ -48,9 +60,10 @@ struct StreamingLibraryView: View {
                             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 24),
                                                      count: columns), spacing: 28) {
                                 ForEach(Array(games.enumerated()), id: \.element.id) { index, game in
-                                    cell(game, focused: index == focus, width: mode == .ios ? geo.size.width : min(geo.size.width, geo.size.height * 16 / 9))
+                                    cell(game, focused: index == focus, width: stageWidth)
                                         .id(index)
                                         .onTapGesture { focus = index; play(game) }
+                                        .onHover { if $0 { focus = index } }
                                 }
                             }
                             .padding(mode == .ios ? 4 : 14)
@@ -62,26 +75,41 @@ struct StreamingLibraryView: View {
                     if games.indices.contains(focus) {
                         HStack(spacing: 12) {
                             Text(games[focus].customName.isEmpty ? games[focus].name : games[focus].customName)
-                                .font(.system(size: nameSize, weight: .semibold)).lineLimit(1)
+                                .font(.system(size: name, weight: .semibold)).lineLimit(1)
                             if !games[focus].isReady {
                                 Text(loc.t("stream.libraryNotReady"))
-                                    .font(.system(size: nameSize - 2)).foregroundStyle(.secondary)
+                                    .font(.system(size: name - 2, weight: notReadyFlash ? .bold : .regular))
+                                    .foregroundStyle(notReadyFlash ? Color.orange : Color.secondary)
                             }
                             Spacer()
                             Text("\(focus + 1) / \(games.count)")
-                                .font(.system(size: nameSize - 2)).foregroundStyle(.secondary)
+                                .font(.system(size: name - 2)).foregroundStyle(.secondary)
                         }
                     }
                 }
             }
-            .padding(mode == .ios ? 24 : 48)
-            // TV mode is designed for 16:9: on a taller or wider window the grid keeps
-            // that stage and centres, instead of stretching covers to the window.
-            .frame(width: mode == .ios ? geo.size.width : min(geo.size.width, geo.size.height * 16 / 9),
-                   height: geo.size.height)
+            .padding(mode == .ios ? 24 : 48 * scale(stageWidth))
+            .frame(width: stageWidth, height: stageHeight)
             .frame(width: geo.size.width, height: geo.size.height)
             .background(Color.black.opacity(0.92))
             .foregroundStyle(.white)
+            .overlay {
+                if confirmingExit {
+                    VStack(spacing: 16 * scale(stageWidth)) {
+                        Text(loc.t("stream.libraryExitConfirmTitle"))
+                            .font(.system(size: titleSize(stageWidth) * 0.8, weight: .bold))
+                        Text(loc.t("stream.libraryExitConfirmMessage"))
+                            .font(.system(size: name)).foregroundStyle(.secondary)
+                        HStack(spacing: 24) {
+                            Button(loc.t("stream.libraryExitCancel")) { confirmingExit = false }
+                            Button(loc.t("stream.libraryExit")) { confirmingExit = false; onExit() }
+                        }
+                        .font(.system(size: name, weight: .semibold))
+                    }
+                    .padding(40 * scale(stageWidth))
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 24))
+                }
+            }
         }
         .onAppear { watchGamepad(); watchKeys() }
         .onChange(of: games.count) { count in
@@ -119,8 +147,9 @@ struct StreamingLibraryView: View {
                 .strokeBorder(focused ? Color.yellow : Color.clear, lineWidth: 5))
             .opacity(game.isReady ? 1 : 0.45)
             .scaleEffect(focused ? 1.04 : 1)
+            .shadow(color: focused ? Color.yellow.opacity(0.45) : .clear, radius: 18)
             Text(game.customName.isEmpty ? game.name : game.customName)
-                .font(.system(size: nameSize, weight: focused ? .bold : .regular))
+                .font(.system(size: nameSize(width), weight: focused ? .bold : .regular))
                 .lineLimit(2)
                 .frame(width: cellWidth, alignment: .leading)
         }
@@ -148,8 +177,19 @@ struct StreamingLibraryView: View {
         play(games[focus])
     }
 
+    /// Leaving the big screen asks first in TV mode (a stray B/Escape on the couch should
+    /// not drop the stream library); iOS mode exits at once like the iOS launcher.
+    private func requestExit() {
+        if mode == .ios { onExit() } else { confirmingExit = true }
+    }
+
     private func play(_ game: LibraryGame) {
-        guard game.isReady else { return }
+        guard game.isReady else {
+            // Say why nothing started instead of swallowing the press.
+            notReadyFlash = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { notReadyFlash = false }
+            return
+        }
         onExit()
         onPlay(game)
     }
@@ -158,13 +198,21 @@ struct StreamingLibraryView: View {
     /// still runs on 13). Key codes: left 123, right 124, down 125, up 126, Return 36, Escape 53.
     private func watchKeys() {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            if confirmingExit {
+                switch event.keyCode {
+                case 36: if !event.isARepeat { confirmingExit = false; onExit() }
+                case 53: if !event.isARepeat { confirmingExit = false }
+                default: return event
+                }
+                return nil
+            }
             switch event.keyCode {
             case 123: move(-1)
             case 124: move(1)
             case 126: move(-columns)
             case 125: move(columns)
             case 36: if !event.isARepeat { playFocused() }
-            case 53: if !event.isARepeat { onExit() }
+            case 53: if !event.isARepeat { requestExit() }
             default: return event
             }
             return nil
@@ -179,8 +227,8 @@ struct StreamingLibraryView: View {
             pad.dpad.right.pressedChangedHandler = { _, _, pressed in if pressed { move(1) } }
             pad.dpad.up.pressedChangedHandler = { _, _, pressed in if pressed { move(-columns) } }
             pad.dpad.down.pressedChangedHandler = { _, _, pressed in if pressed { move(columns) } }
-            pad.buttonA.pressedChangedHandler = { _, _, pressed in if pressed { playFocused() } }
-            pad.buttonB.pressedChangedHandler = { _, _, pressed in if pressed { onExit() } }
+            pad.buttonA.pressedChangedHandler = { _, _, pressed in if pressed { if confirmingExit { confirmingExit = false; onExit() } else { playFocused() } } }
+            pad.buttonB.pressedChangedHandler = { _, _, pressed in if pressed { if confirmingExit { confirmingExit = false } else { requestExit() } } }
             // Left stick mirrors the D-pad, edge-triggered past a threshold so one
             // push moves one cell instead of racing across the grid.
             pad.leftThumbstick.valueChangedHandler = { _, x, y in
