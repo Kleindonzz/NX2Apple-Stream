@@ -60,10 +60,12 @@ package struct StreamingCard: View {
     private var sessionText: String {
         if store.sessionState == .offline { return loc.t("stream.sessionOffline") }
         if store.sessionState == .available { return loc.t("stream.sessionAvailable") }
+        if store.sessionState == .streaming { return loc.t("stream.sessionStreaming") }
         return loc.t("stream.sessionReserved")
     }
 
     private var sessionDot: Color? {
+        if store.sessionState == .streaming { return LauncherPalette.ready }
         if store.sessionState == .available { return LauncherPalette.ready }
         if store.sessionState == .offline { return LauncherPalette.unbuilt }
         return LauncherPalette.building

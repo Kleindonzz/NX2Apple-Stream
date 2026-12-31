@@ -3726,6 +3726,7 @@
   "stream.sessionAvailable": "Verfügbar, kein Client streamt",
   "stream.sessionOffline": "Nicht erreichbar",
   "stream.sessionReserved": "Streaming-Status noch nicht gemeldet",
+  "stream.sessionStreaming": "Ein Client streamt gerade",
   "stream.start": "Starten",
   "stream.startHint": "Startet Sunshine. Der Client findet diesen Mac dann im lokalen Netzwerk",
   "stream.startRow": "Streaming-Host starten",

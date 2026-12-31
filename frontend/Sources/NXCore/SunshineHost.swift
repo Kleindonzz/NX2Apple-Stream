@@ -527,13 +527,45 @@ package struct SunshinePendingPairing: Equatable, Sendable {
     }
 }
 
-/// Whether a client is streaming right now. Sunshine's API has no session endpoint the
-/// launcher can poll, so `streaming` is reserved and never reported yet: running reads
-/// `available`, stopped or missing reads `offline`. The UI must not show a live session
-/// state until a real source (API or log) is wired and verified on a Mac.
+/// Whether a client is streaming right now, from Sunshine's GameStream
+/// `/serverinfo` (state/currentgame), polled on loopback by the store:
+/// running with no session reads `available`, a live session `streaming`,
+/// stopped or missing `offline`.
 package enum SunshineSessionState: Equatable, Sendable {
     case offline
     case available
     case streaming
     case unknown
+}
+
+/// The session fields of Sunshine's `/serverinfo` XML. Pure parsing, so a
+/// test feeds it the real shape a client log showed (state
+/// SUNSHINE_SERVER_BUSY, currentgame the launched app id).
+package struct SunshineServerInfo: Equatable, Sendable {
+    package let state: String?
+    package let currentGame: String?
+    package init(state: String?, currentGame: String?) {
+        self.state = state
+        self.currentGame = currentGame
+    }
+    /// A client session is live: Sunshine says busy, or an app is current.
+    /// Either alone counts, so a build that reports only one still presents.
+    package var isStreaming: Bool {
+        if state?.uppercased().contains("BUSY") == true { return true }
+        if let currentGame, !currentGame.isEmpty, currentGame != "0" { return true }
+        return false
+    }
+    package static func parse(_ data: Data) -> SunshineServerInfo? {
+        let text = String(decoding: data, as: UTF8.self)
+        guard text.contains("<root") || text.contains("<state>") else { return nil }
+        func field(_ name: String) -> String? {
+            guard let open = text.range(of: "<\(name)>"),
+                  let close = text.range(of: "</\(name)>", range: open.upperBound..<text.endIndex)
+            else { return nil }
+            let value = text[open.upperBound..<close.lowerBound]
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            return value.isEmpty ? nil : value
+        }
+        return SunshineServerInfo(state: field("state"), currentGame: field("currentgame"))
+    }
 }

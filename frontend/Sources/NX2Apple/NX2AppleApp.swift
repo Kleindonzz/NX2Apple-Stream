@@ -65,10 +65,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true)
         // A streaming client started the "NX2Apple" Sunshine app: come to the front full screen,
         // and tell the launcher view to show the library, so the stream is the game library.
+        // The store's session poll posts the same name locally, so a resumed session (whose
+        // app command never runs again) presents full screen too. Presenting is idempotent:
+        // an already full-screen window is left alone.
         DistributedNotificationCenter.default().addObserver(
             forName: Notification.Name(StreamingPresent.distributedName), object: nil, queue: .main) { _ in
-            NSApp.activate(ignoringOtherApps: true)
             NotificationCenter.default.post(name: StreamingPresent.notification, object: nil)
+        }
+        NotificationCenter.default.addObserver(
+            forName: StreamingPresent.notification, object: nil, queue: .main) { _ in
+            NSApp.activate(ignoringOtherApps: true)
             if let window = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain }) {
                 window.makeKeyAndOrderFront(nil)
                 if !window.styleMask.contains(.fullScreen) { window.toggleFullScreen(nil) }

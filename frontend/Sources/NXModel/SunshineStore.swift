@@ -107,6 +107,7 @@ import NXCore
         // Register the launcher entry at launch too, not only when Settings is opened:
         // a client can connect before anyone visits the streaming card.
         _ = refresh()
+        startSessionPolling()
     }
 
     /// Reads the install, the process and the address again. The card calls it when it appears, and the
@@ -782,6 +783,51 @@ import NXCore
         openURL(Self.downloadURL)
     }
 
+    /// Watches for a client session while Sunshine runs. The Sunshine app
+    /// command posts StreamingPresent only on a fresh launch of the
+    /// "NX2Apple" entry; a resume (or any other app) never runs it, so the
+    /// launcher stayed windowed behind the stream. Polling /serverinfo on
+    /// loopback catches every session start: on the transition to
+    /// streaming the launcher presents itself (library, full screen)
+    /// exactly as the app command would. Session end only updates the
+    /// state and log; the window is left as the user has it.
+    private func startSessionPolling() {
+        Task { [weak self] in
+            while !Task.isCancelled {
+                await self?.pollSessionOnce()
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+            }
+        }
+    }
+
+    private func pollSessionOnce() async {
+        guard state.isRunning else { return }
+        guard let info = await Self.fetchServerInfo() else { return }
+        if info.isStreaming {
+            guard sessionState != .streaming else { return }
+            sessionState = .streaming
+            recordLog("streaming session started (state=\(info.state ?? "nil") currentgame=\(info.currentGame ?? "nil")): presenting launcher full screen")
+            NotificationCenter.default.post(name: StreamingPresent.notification, object: nil)
+        } else if sessionState == .streaming {
+            sessionState = .available
+            recordLog("streaming session ended")
+        }
+    }
+
+    /// GameStream serverinfo over loopback HTTP (the pairing port, no
+    /// credentials): state/currentgame say whether a client is streaming.
+    private static func fetchServerInfo() async -> SunshineServerInfo? {
+        guard let url = URL(string: "http://127.0.0.1:47989/serverinfo?uniqueid=nx2apple-launcher")
+        else { return nil }
+        var request = URLRequest(url: url, timeoutInterval: 2)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.finishTasksAndInvalidate() }
+        guard let (data, response) = try? await session.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        return SunshineServerInfo.parse(data)
+    }
+
     /// Polls a few times after a start or stop, until the process state matches or the tries run out.
     private func settle(untilRunning wanted: Bool) async {
         for _ in 0..<10 {
@@ -795,7 +841,10 @@ import NXCore
     private func apply(path: String?, running: Bool, address: String?) {
         lanAddress = address
         bundled = path.map { host.isBundled(path: $0) } ?? false
-        sessionState = running ? .available : .offline
+        // A refresh during a live session must not flip streaming back to
+        // available: the poll owns that transition, and flipping would
+        // re-present (full screen) on every card refresh.
+        sessionState = running ? (sessionState == .streaming ? .streaming : .available) : .offline
         guard let path else { state = .missing; return }
         state = running ? .running(path: path) : .stopped(path: path)
     }

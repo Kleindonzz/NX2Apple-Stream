@@ -151,4 +151,21 @@ final class SunshineHostTests: XCTestCase {
         XCTAssertNil(SunshinePendingPairing.select(from: [pending[0], pending[0]]))
         XCTAssertNil(SunshinePendingPairing.select(from: []))
     }
+
+    func testServerInfoBusyOrCurrentGameMeansStreaming() {
+        // The real shape from the phone log: busy with the launched app current.
+        let busy = SunshineServerInfo.parse(Data(
+            "<root status_code=\"200\"><state>SUNSHINE_SERVER_BUSY</state><currentgame>1368390007</currentgame></root>".utf8))
+        XCTAssertEqual(busy?.state, "SUNSHINE_SERVER_BUSY")
+        XCTAssertEqual(busy?.currentGame, "1368390007")
+        XCTAssertEqual(busy?.isStreaming, true)
+        let free = SunshineServerInfo.parse(Data(
+            "<root status_code=\"200\"><state>SUNSHINE_SERVER_FREE</state><currentgame>0</currentgame></root>".utf8))
+        XCTAssertEqual(free?.isStreaming, false)
+        // Either signal alone counts; garbage is not a session.
+        XCTAssertTrue(SunshineServerInfo(state: "SUNSHINE_SERVER_BUSY", currentGame: "0").isStreaming)
+        XCTAssertTrue(SunshineServerInfo(state: nil, currentGame: "42").isStreaming)
+        XCTAssertFalse(SunshineServerInfo(state: "SUNSHINE_SERVER_FREE", currentGame: nil).isStreaming)
+        XCTAssertNil(SunshineServerInfo.parse(Data("not xml".utf8)))
+    }
 }

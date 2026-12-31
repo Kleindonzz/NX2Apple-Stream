@@ -3725,6 +3725,7 @@
   "stream.sessionAvailable": "Available, no client streaming",
   "stream.sessionOffline": "Non in linea",
   "stream.sessionReserved": "Streaming state not reported yet",
+  "stream.sessionStreaming": "A client is streaming",
   "stream.start": "Start",
   "stream.startHint": "Starts Sunshine. The client then finds this Mac on the local network",
   "stream.startRow": "Start streaming host",

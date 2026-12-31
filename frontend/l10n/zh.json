@@ -3725,6 +3725,7 @@
   "stream.sessionAvailable": "可用，暂无客户端在串流",
   "stream.sessionOffline": "离线",
   "stream.sessionReserved": "串流状态尚未报告",
+  "stream.sessionStreaming": "客户端正在串流",
   "stream.start": "启动",
   "stream.startHint": "启动 Sunshine，之后客户端会在局域网里找到这台 Mac",
   "stream.startRow": "启动串流主机",
