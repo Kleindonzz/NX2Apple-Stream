@@ -42,6 +42,7 @@ public final class MoonlightStreamSession: @unchecked Sendable {
     private var audioEngine: AVAudioEngine?
     private var audioPlayer: AVAudioPlayerNode?
     private var opusDecoder: OpaquePointer?
+    private var submittedFrames = 0
     private var opusChannels: Int32 = 2
     private var opusSamplesPerFrame: Int32 = 240
     #else
@@ -89,7 +90,12 @@ public final class MoonlightStreamSession: @unchecked Sendable {
             streamConfig.width = Int32(config.width)
             streamConfig.height = Int32(config.height)
             streamConfig.fps = Int32(config.frameRate)
-            streamConfig.bitrate = Int32(config.bitRateKbps * 1000)
+            // STREAM_CONFIGURATION.bitrate is in Kbps (Limelight.h; SDP
+            // x-nv-video[0].initialBitrateKbps / x-ml-video.configuredBitrateKbps).
+            // Multiplying by 1000 sent Sunshine 20,000,000 Kbps, its encoder
+            // never produced frames, and the client terminated after 10 s
+            // with ML_ERROR_NO_VIDEO_TRAFFIC (-100).
+            streamConfig.bitrate = Int32(config.bitRateKbps)
             streamConfig.packetSize = 1392
             streamConfig.streamingRemotely = 0   // STREAM_CFG_LOCAL, LAN only
             // AUDIO_CONFIGURATION_STEREO = MAKE_AUDIO_CONFIGURATION(2, 0x3)
@@ -128,7 +134,16 @@ public final class MoonlightStreamSession: @unchecked Sendable {
                 MoonlightStreamSession.current?.connectionStarted()
             }
             clCallbacks.connectionTerminated = { errorCode in
-                StreamingLog.record("stream connection terminated error \(errorCode)")
+                // ML_ERROR_NO_VIDEO_TRAFFIC -100 / NO_VIDEO_FRAME -101 /
+                // UNEXPECTED_EARLY_TERMINATION -102 (Limelight.h).
+                let reason = switch errorCode {
+                case 0: "graceful"
+                case -100: "noVideoTraffic"
+                case -101: "noVideoFrame"
+                case -102: "earlyTermination"
+                default: "other"
+                }
+                StreamingLog.record("stream connection terminated error \(errorCode) (\(reason))")
                 MoonlightStreamSession.current?.connectionTerminated(errorCode: errorCode)
             }
 
@@ -313,6 +328,7 @@ public final class MoonlightStreamSession: @unchecked Sendable {
     private func videoSetup(videoFormat: Int32, width: Int32, height: Int32,
                             redrawRate: Int32) -> Int32 {
         self.videoFormat = videoFormat
+        submittedFrames = 0
         formatDescription = nil
         parameterSets = [:]
         StreamingLog.record("video setup format=\(videoFormat) \(width)x\(height)@\(redrawRate)")
@@ -411,6 +427,10 @@ public final class MoonlightStreamSession: @unchecked Sendable {
             first[kCMSampleAttachmentKey_DisplayImmediately as String] = true
         }
         displayLayer.enqueue(sampleBuffer)
+        submittedFrames += 1
+        if submittedFrames == 1 {
+            StreamingLog.record("video first frame submitted")
+        }
         return 0
     }
 
