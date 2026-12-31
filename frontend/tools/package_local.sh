@@ -16,7 +16,10 @@
 # (cached under ~/Library/Caches/NX2Apple, rebuilt when their inputs
 # change), nxkit, the bundled Sunshine.app (via tools/nxbuild.py fetch),
 # the engine tree, the frontend-ios shell package and the l10n files.
-# The app is ad-hoc signed, exactly like the workflow build.
+# The app is signed with a fixed local identity (tools/sign_dev_app.sh:
+# $NX2APPLE_SIGN_IDENTITY, else the first Apple Development certificate),
+# so TCC/Keychain grants survive rebuilds instead of resetting with
+# every ad-hoc signature.
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
@@ -119,9 +122,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 PLIST
 plutil -lint "$APP/Contents/Info.plist"
 
-# Ad-hoc sign, same as the workflow build.
-codesign --force --deep --sign - "$APP"
-codesign -v --deep --strict "$APP"
+# Fixed signing: stable certificate identity across rebuilds.
+tools/sign_dev_app.sh "$APP"
 plutil -p "$APP/Contents/Info.plist" | grep -i version
 
 # Check the assembled bundle, same checks as the workflow.
