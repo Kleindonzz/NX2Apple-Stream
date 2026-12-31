@@ -45,6 +45,10 @@ public final class MoonlightStreamSession: @unchecked Sendable {
     private var submittedFrames = 0
     private var opusChannels: Int32 = 2
     private var opusSamplesPerFrame: Int32 = 240
+    private var displayLink: CADisplayLink?
+    private var displayLinkTarget: DisplayLinkTarget?
+    private var attachedSuperlayer: CALayer?
+    private var loggedLayerNotAttached = false
     #else
     public var displayLayer: CALayer? { nil }
     #endif
@@ -53,8 +57,14 @@ public final class MoonlightStreamSession: @unchecked Sendable {
         self.configuration = configuration
         self.events = events
         #if os(iOS) || os(tvOS)
-        displayLayer.videoGravity = .resizeAspect
+        // The view frames the layer at exactly 16:9, so resize (not
+        // resizeAspect) like moonlight-ios: aspect handling inside the
+        // layer also honors SPS PAR, which can shrink the picture.
+        displayLayer.videoGravity = .resize
         displayLayer.backgroundColor = CGColor(red: 0, green: 0, blue: 0, alpha: 1)
+        // Hidden until the first IDR is submitted in the hierarchy
+        // (moonlight-ios), so a black layer never covers the connecting UI.
+        displayLayer.isHidden = true
         // No controlTimebase (moonlight-ios VideoDecoderRenderer sets none):
         // a hand-made timebase starts at zero while sample PTS values live
         // on another clock, so the layer schedules every frame far in the
@@ -150,16 +160,28 @@ public final class MoonlightStreamSession: @unchecked Sendable {
                     videoFormat: videoFormat, width: width, height: height,
                     redrawRate: redrawRate) ?? -1
             }
-            drCallbacks.start = { StreamingLog.record("video renderer start") }
-            drCallbacks.stop = { StreamingLog.record("video renderer stop") }
+            drCallbacks.start = {
+                StreamingLog.record("video renderer start")
+                MoonlightStreamSession.current?.videoStart()
+            }
+            drCallbacks.stop = {
+                StreamingLog.record("video renderer stop")
+                MoonlightStreamSession.current?.videoStop()
+            }
             drCallbacks.cleanup = {
                 MoonlightStreamSession.current?.videoCleanup()
             }
-            drCallbacks.submitDecodeUnit = { decodeUnit in
-                guard let decodeUnit else { return -1 }   // DR_NEED_IDR
-                return MoonlightStreamSession.current?.submit(decodeUnit: decodeUnit) ?? -1
-            }
-            drCallbacks.capabilities = 0x1   // CAPABILITY_DIRECT_SUBMIT
+            // Pull renderer (moonlight-ios Connection.m), not DIRECT_SUBMIT:
+            // frames are polled and submitted on the main thread from a
+            // CADisplayLink, so enqueue, layer geometry and hierarchy all
+            // happen where UIKit owns them. Direct submit enqueued from
+            // the common-c video thread, racing the SwiftUI embedding of
+            // the layer; frames submitted before the layer was in the
+            // hierarchy decoded into a layer that stayed black even
+            // though status was rendering and ready was true.
+            // CAPABILITY_PULL_RENDERER | CAPABILITY_REFERENCE_FRAME_INVALIDATION_HEVC.
+            // No submitDecodeUnit callback with the pull model.
+            drCallbacks.capabilities = 0x20 | 0x04
 
             var arCallbacks = AUDIO_RENDERER_CALLBACKS()
             LiInitializeAudioCallbacks(&arCallbacks)
@@ -175,7 +197,9 @@ public final class MoonlightStreamSession: @unchecked Sendable {
                 MoonlightStreamSession.current?.audioDecode(
                     data: sampleData, length: sampleLength)
             }
-            arCallbacks.capabilities = 0x1   // CAPABILITY_DIRECT_SUBMIT
+            // CAPABILITY_SUPPORTS_ARBITRARY_AUDIO_DURATION (moonlight-ios);
+            // direct submit delivered audio on the network thread.
+            arCallbacks.capabilities = 0x10
 
             StreamingLog.record("LiStartConnection \(address) \(config.width)x\(config.height)x\(config.frameRate) \(config.bitRateKbps)kbps codec=\(config.codec.rawValue)")
             let result: Int32 = address.withCString { addressPtr in
@@ -217,6 +241,7 @@ public final class MoonlightStreamSession: @unchecked Sendable {
             return value
         }
         LiInterruptConnection()
+        videoStop()
         queue.async {
             LiStopConnection()
             StreamingLog.record("LiStopConnection done (wasStarted=\(wasStarted))")
@@ -286,6 +311,11 @@ public final class MoonlightStreamSession: @unchecked Sendable {
     /// The C callbacks without a context parameter (submit/decode/started)
     /// reach the one live session through here. One stream at a time is a
     /// moonlight-common-c constraint (LiStartConnection is not thread-safe).
+    private final class DisplayLinkTarget: NSObject {
+        var handler: (() -> Void)?
+        @objc func tick() { handler?() }
+    }
+
     private final class CurrentBox: @unchecked Sendable {
         let lock = NSLock()
         weak var session: MoonlightStreamSession?
@@ -327,9 +357,51 @@ public final class MoonlightStreamSession: @unchecked Sendable {
         submittedFrames = 0
         formatDescription = nil
         parameterSets = [:]
+        attachedSuperlayer = nil
+        loggedLayerNotAttached = false
+        DispatchQueue.main.async { [weak self] in self?.displayLayer.isHidden = true }
         StreamingLog.record("video setup format=\(videoFormat) \(width)x\(height)@\(redrawRate)")
         // VIDEO_FORMAT_MASK_H264 0xF / MASK_H265 0xF00.
         return (videoFormat & 0xF) != 0 || (videoFormat & 0xF00) != 0 ? 0 : -1
+    }
+
+    /// Pull-model frame pump (moonlight-ios VideoDecoderRenderer start/
+    /// displayLinkCallback): a CADisplayLink on the main run loop polls
+    /// queued frames and submits them on the main thread.
+    private func videoStart() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.displayLink == nil else { return }
+            let target = DisplayLinkTarget()
+            target.handler = { [weak self] in self?.pollVideoFrames() }
+            let link = CADisplayLink(target: target, selector: #selector(DisplayLinkTarget.tick))
+            link.add(to: .main, forMode: .common)
+            self.displayLinkTarget = target
+            self.displayLink = link
+        }
+    }
+
+    private func videoStop() {
+        let invalidate = { [weak self] in
+            self?.displayLink?.invalidate()
+            self?.displayLink = nil
+            self?.displayLinkTarget = nil
+        }
+        if Thread.isMainThread {
+            invalidate()
+        } else {
+            DispatchQueue.main.sync(execute: invalidate)
+        }
+    }
+
+    private func pollVideoFrames() {
+        var handle: UnsafeMutableRawPointer?
+        var decodeUnit: UnsafeMutablePointer<DECODE_UNIT>?
+        while LiPollNextVideoFrame(&handle, &decodeUnit) {
+            let status = decodeUnit.map { submit(decodeUnit: $0) } ?? -1
+            LiCompleteVideoFrame(handle, status)
+            handle = nil
+            decodeUnit = nil
+        }
     }
 
     private func videoCleanup() {
@@ -341,6 +413,28 @@ public final class MoonlightStreamSession: @unchecked Sendable {
     /// One Annex B decode unit -> one CMSampleBuffer on the display layer.
     /// Returns DR_OK (0) or DR_NEED_IDR (-1) when the decoder cannot take it.
     private func submit(decodeUnit: UnsafeMutablePointer<DECODE_UNIT>) -> Int32 {
+        // Main thread only (display link). Never enqueue into a layer that
+        // is not in the view hierarchy yet, and flush + request an IDR if
+        // the layer was re-parented mid-stream (full-screen cover,
+        // rotation): AVSampleBufferDisplayLayer can keep decoding into a
+        // detached/re-attached layer and present black while reporting
+        // rendering/ready. Holding frames with DR_NEED_IDR makes the host
+        // send a fresh IDR once the layer is actually on screen.
+        guard let superlayer = displayLayer.superlayer else {
+            if !loggedLayerNotAttached {
+                loggedLayerNotAttached = true
+                StreamingLog.record("video frame held: display layer not in hierarchy, need IDR")
+            }
+            return -1
+        }
+        if let attachedSuperlayer, attachedSuperlayer !== superlayer {
+            StreamingLog.record("display layer re-parented, flushing for IDR")
+            displayLayer.flush()
+            self.attachedSuperlayer = superlayer
+            formatDescription = nil
+            return -1
+        }
+        attachedSuperlayer = superlayer
         let unit = decodeUnit.pointee
         var entry = unit.bufferList
         var sampleData = Data()
@@ -355,10 +449,11 @@ public final class MoonlightStreamSession: @unchecked Sendable {
                         Self.firstNALPayload(in: bytes) ?? bytes
                 default:                 // BUFFER_TYPE_PICDATA
                     sawPictureData = true
+                    // Every PICDATA NAL goes in length-prefixed, parameter
+                    // sets and AUD/SEI included, exactly as moonlight-ios
+                    // converts the Annex B unit. Filtering parameter sets
+                    // out was a deviation with no upside.
                     for nal in Self.nalPayloads(in: bytes) {
-                        if Self.isParameterSetNAL(nal, videoFormat: videoFormat) {
-                            continue
-                        }
                         var length = UInt32(nal.count).bigEndian
                         withUnsafeBytes(of: &length) { sampleData.append(contentsOf: $0) }
                         sampleData.append(nal)
@@ -418,27 +513,22 @@ public final class MoonlightStreamSession: @unchecked Sendable {
             presentationTimeStamp: CMTime(value: CMTimeValue(unit.presentationTimeUs),
                                           timescale: 1_000_000),
             decodeTimeStamp: .invalid)
-        var sampleSize = sampleData.count
         var sampleBuffer: CMSampleBuffer?
         let sampleStatus = CMSampleBufferCreateReady(
             allocator: nil, dataBuffer: blockBuffer,
             formatDescription: formatDescription, sampleCount: 1,
             sampleTimingEntryCount: 1, sampleTimingArray: &timing,
-            sampleSizeEntryCount: 1, sampleSizeArray: &sampleSize,
+            sampleSizeEntryCount: 0, sampleSizeArray: nil,
             sampleBufferOut: &sampleBuffer)
         guard sampleStatus == noErr, let sampleBuffer else { return -1 }
-        if let attachments = CMSampleBufferGetSampleAttachmentsArray(
-            sampleBuffer, createIfNecessary: true),
-           CFArrayGetCount(attachments) > 0 {
-            let first = unsafeBitCast(
-                CFArrayGetValueAtIndex(attachments, 0),
-                to: NSMutableDictionary.self)
-            first[kCMSampleAttachmentKey_DisplayImmediately as String] = true
-        }
+        // No DisplayImmediately attachment (moonlight-ios sets none): with
+        // no controlTimebase the layer presents enqueued buffers itself.
         displayLayer.enqueue(sampleBuffer)
+        if unit.frameType == 0x01 { displayLayer.isHidden = false }
         submittedFrames += 1
         if submittedFrames == 1 || submittedFrames % 300 == 0 {
-            StreamingLog.record("video frame \(submittedFrames) submitted idr=\(unit.frameType == 0x01) layerStatus=\(displayLayer.status.rawValue) ready=\(displayLayer.isReadyForMoreMediaData)")
+            let dimensions = CMVideoFormatDescriptionGetDimensions(formatDescription)
+            StreamingLog.record("video frame \(submittedFrames) submitted idr=\(unit.frameType == 0x01) layerStatus=\(displayLayer.status.rawValue) ready=\(displayLayer.isReadyForMoreMediaData) hidden=\(displayLayer.isHidden) frame=\(Int(displayLayer.frame.width))x\(Int(displayLayer.frame.height)) bounds=\(Int(displayLayer.bounds.width))x\(Int(displayLayer.bounds.height)) ptsUs=\(unit.presentationTimeUs) bytes=\(sampleData.count) video=\(dimensions.width)x\(dimensions.height)")
         }
         return 0
     }
