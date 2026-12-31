@@ -40,3 +40,14 @@ frontend-ios/Sources/MoonlightCore/StreamingInput.swift,
 MoonlightHTTP.swift, MoonlightStream.swift, StreamingCore.swift and
 ShellUI/StreamingView.swift. GPL-3.0 license text:
 https://www.gnu.org/licenses/gpl-3.0.txt
+
+Virtual gamepads on the Mac host use OpenJoystickDriver
+(https://openjoystickdriver.net), a separately signed and notarized
+app the user installs themselves; it is not bundled or re-signed here
+because it holds the restricted virtual-HID entitlement. The Sunshine
+fork that drives it is dave-atx/sunshine-macos-gamepads
+(https://github.com/dave-atx/sunshine-macos-gamepads, GPL-3.0, based on
+srikanthamsa/sunshine-macos-gamepads), bundled as-is when pinned in
+frontend/tools/bundle_sunshine.sh. Detection, install guidance and the
+ojd_gamepads/ojd_rumble config merge are in
+frontend/Sources/NXCore/OpenJoystickDriver.swift.

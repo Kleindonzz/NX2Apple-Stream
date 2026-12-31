@@ -364,7 +364,8 @@ public final class MoonlightStreamSession: @unchecked Sendable {
         // Keyboard fallback (see StreamingControllerKeyboard): macOS
         // Sunshine has no virtual gamepad without the licensed Virtual
         // HID Broker, so pad packets alone cannot move the launcher.
-        let held = StreamingControllerKeyboard.heldKeys(state)
+        let held = configuration.keyboardFallback
+            ? StreamingControllerKeyboard.heldKeys(state) : []
         let previous = lock.withLock { () -> Set<Int16> in
             let old = heldKeyboardKeys
             heldKeyboardKeys = held

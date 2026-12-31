@@ -46,6 +46,8 @@ import NXCore
     @Published package private(set) var removingClientID: String?
     @Published package private(set) var removeClientFailed = false
     @Published package private(set) var sessionState: SunshineSessionState = .offline
+    /// OpenJoystickDriver state for the virtual-gamepad row, probed on refresh.
+    @Published package private(set) var ojdStatus: OpenJoystickDriverStatus = .notInstalled
     /// Runtime log for the streaming card: launcher-side events (start/stop,
     /// PIN pairing outcome, paired-list reads) plus the tail of Sunshine's
     /// own log, so a pairing failure can be read in Settings directly.
@@ -159,7 +161,8 @@ import NXCore
                 SunshinePermissions.fromLog(Self.sunshineLogTail(), running: found.1,
                                             apiReachable: false)
             }.value
-            recordLog("refresh: state=\(state) bundled=\(bundled) lan=\(lanAddress ?? "nil") paired=\(pairedClients.count) pairedUnavailable=\(pairedClientsUnavailable)")
+            ojdStatus = await Task.detached { OpenJoystickDriver.probe() }.value
+            recordLog("refresh: state=\(state) bundled=\(bundled) lan=\(lanAddress ?? "nil") paired=\(pairedClients.count) pairedUnavailable=\(pairedClientsUnavailable) ojd=\(ojdStatus)")
             refreshRuntimeLog()
             registerLauncherAppIfNeeded()
         }
@@ -664,6 +667,16 @@ import NXCore
 
     package func openDownload() {
         openURL(Self.downloadURL)
+    }
+
+    /// OJD is installed by the user from its official page (its signed app
+    /// holds the virtual-HID entitlement, so it is never bundled here).
+    package func openOJDInstall() {
+        openURL(OpenJoystickDriver.installURL)
+    }
+
+    package func openOJDApp() {
+        openURL(URL(fileURLWithPath: OpenJoystickDriver.appPath))
     }
 
     /// Watches for a client session while Sunshine runs (see pollSessionOnce).

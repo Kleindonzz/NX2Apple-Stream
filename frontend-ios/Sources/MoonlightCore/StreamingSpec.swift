@@ -343,6 +343,9 @@ public struct StreamingSettings: Codable, Equatable, Sendable {
     /// Swap A/B and X/Y into Xbox positions (moonlight-ios
     /// swapABXYButtons). Default off: buttons send by printed label.
     public var swapABXYButtons: Bool
+    /// Keyboard fallback for the pad, default on. Off when the Mac host
+    /// provides a virtual gamepad (OpenJoystickDriver), avoiding double input.
+    public var keyboardFallback: Bool
 
     public init(platform: StreamingPlatform = .current) {
         switch platform {
@@ -362,13 +365,14 @@ public struct StreamingSettings: Codable, Equatable, Sendable {
         videoScaling = .stretch
         showStats = false
         swapABXYButtons = false
+        keyboardFallback = true
     }
 
     private enum CodingKeys: String, CodingKey {
         case resolution, frameRate, bitRateMbps, codecPreference, enableHDR
         case framePacing, audioConfiguration, playAudioOnPC
         case optimizeGameSettings, quitAppOnDisconnect, videoScaling
-        case showStats, swapABXYButtons
+        case showStats, swapABXYButtons, keyboardFallback
     }
 
     /// Older persisted settings lack newer keys; decode what is there
@@ -396,6 +400,8 @@ public struct StreamingSettings: Codable, Equatable, Sendable {
         showStats = try container.decodeIfPresent(Bool.self, forKey: .showStats) ?? showStats
         swapABXYButtons = try container.decodeIfPresent(
             Bool.self, forKey: .swapABXYButtons) ?? swapABXYButtons
+        keyboardFallback = try container.decodeIfPresent(
+            Bool.self, forKey: .keyboardFallback) ?? keyboardFallback
     }
 
     /// Frame rates Moonlight offers.
@@ -418,6 +424,7 @@ public struct StreamingSettings: Codable, Equatable, Sendable {
         config.videoScaling = videoScaling
         config.showStats = showStats
         config.swapABXYButtons = swapABXYButtons
+        config.keyboardFallback = keyboardFallback
         return config
     }
 }

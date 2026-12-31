@@ -302,8 +302,13 @@ package struct SystemSunshineHost: SunshineHosting {
         let confPath = bundledConfigDir + "/sunshine.conf"
         let existing = (try? String(contentsOfFile: confPath,
                                     encoding: .utf8)) ?? ""
-        if let merged = Self.confWithPrepCommands(existing, scriptPath: scriptPath),
-           merged != existing {
+        let withPrep = Self.confWithPrepCommands(existing, scriptPath: scriptPath) ?? existing
+        // OpenJoystickDriver backend (free virtual gamepads): only turned
+        // on when OJD is installed and running, so the official Sunshine
+        // build never sees the fork's keys enabled without the driver.
+        let ojd = OpenJoystickDriver.probe()
+        let merged = OpenJoystickDriver.confWithOJD(withPrep, enabled: ojd.isUsable)
+        if merged != existing {
             try? merged.write(toFile: confPath, atomically: true,
                               encoding: .utf8)
         }

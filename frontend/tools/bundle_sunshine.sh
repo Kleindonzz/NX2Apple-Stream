@@ -26,6 +26,27 @@ SUNSHINE_VERSION=v2026.914.233613
 SUNSHINE_SHA256=795f03a389c5726f9a7b15f501dc1ddf204b442cae565859ac83aae027a9e07c
 SUNSHINE_URL=https://github.com/LizardByte/Sunshine/releases/download/$SUNSHINE_VERSION/Sunshine-macOS-arm64.dmg
 SUNSHINE_LICENSE_URL=https://raw.githubusercontent.com/LizardByte/Sunshine/$SUNSHINE_VERSION/LICENSE
+SUNSHINE_ASSET=Sunshine-macOS-arm64.dmg
+SUNSHINE_REPO=LizardByte/Sunshine
+# OpenJoystickDriver virtual gamepads need the Sunshine fork that drives
+# OJD (dave-atx/sunshine-macos-gamepads, GPL-3.0, `ojd virtual feed`).
+# Its release dmg is signed/notarized by the fork, so it is bundled
+# as-is like the official build, never re-signed. Pin it explicitly:
+#   NX2APPLE_SUNSHINE_FORK=ojd NX2APPLE_SUNSHINE_VERSION=<tag> \
+#   NX2APPLE_SUNSHINE_SHA256=<sha256 of Sunshine-gamepads-arm64.dmg> \
+#   bash frontend/tools/bundle_sunshine.sh <Resources>
+# Without the pin the official build is bundled and OJD config keys stay
+# disabled until the fork is packaged.
+if [ "${NX2APPLE_SUNSHINE_FORK:-}" = "ojd" ]; then
+    : "${NX2APPLE_SUNSHINE_VERSION:?set NX2APPLE_SUNSHINE_VERSION to the fork release tag}"
+    : "${NX2APPLE_SUNSHINE_SHA256:?set NX2APPLE_SUNSHINE_SHA256 to the fork dmg sha256}"
+    SUNSHINE_VERSION=$NX2APPLE_SUNSHINE_VERSION
+    SUNSHINE_SHA256=$NX2APPLE_SUNSHINE_SHA256
+    SUNSHINE_ASSET=Sunshine-gamepads-arm64.dmg
+    SUNSHINE_REPO=dave-atx/sunshine-macos-gamepads
+    SUNSHINE_URL=https://github.com/$SUNSHINE_REPO/releases/download/$SUNSHINE_VERSION/$SUNSHINE_ASSET
+    SUNSHINE_LICENSE_URL=https://raw.githubusercontent.com/$SUNSHINE_REPO/$SUNSHINE_VERSION/LICENSE
+fi
 
 RES=${1:?usage: bundle_sunshine.sh <Resources folder> [work folder]}
 WORK=${2:-$(mktemp -d -t bundle-sunshine)}
@@ -46,7 +67,7 @@ until mkdir "$LOCK" 2>/dev/null; do
 done
 trap 'rmdir "$LOCK" 2>/dev/null || true' EXIT
 
-DMG="$CACHE/Sunshine-macOS-arm64.dmg"
+DMG="$CACHE/$SUNSHINE_ASSET"
 LICENSE="$CACHE/Sunshine-LICENSE.txt"
 STAMP="$CACHE/Sunshine.version"
 
@@ -63,7 +84,7 @@ else
     PART="$DMG.part.$$"
     rm -f "$PART"
     if command -v gh >/dev/null 2>&1; then
-        gh release download "$SUNSHINE_VERSION" -R LizardByte/Sunshine -p Sunshine-macOS-arm64.dmg -O "$PART" --clobber >&2 \
+        gh release download "$SUNSHINE_VERSION" -R "$SUNSHINE_REPO" -p "$SUNSHINE_ASSET" -O "$PART" --clobber >&2 \
             || curl -fsSL --retry 5 --retry-delay 10 --retry-all-errors -o "$PART" "$SUNSHINE_URL" \
             || { rm -f "$PART"; exit 1; }
     else

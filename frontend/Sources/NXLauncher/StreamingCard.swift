@@ -89,6 +89,28 @@ package struct StreamingCard: View {
         }
     }
 
+    private var ojdText: String {
+        switch store.ojdStatus {
+        case .notInstalled: return loc.t("stream.ojdMissing")
+        case .installedNotRunning: return loc.t("stream.ojdNotRunning")
+        case .running: return loc.t("stream.ojdRunning")
+        case .needsAttention: return loc.t("stream.ojdAttention")
+        }
+    }
+    private var ojdHint: String {
+        if case .needsAttention(_, let detail) = store.ojdStatus, !detail.isEmpty {
+            return detail
+        }
+        return loc.t("stream.ojdHint")
+    }
+    private var ojdDot: Color? {
+        switch store.ojdStatus {
+        case .running: return LauncherPalette.ready
+        case .needsAttention: return LauncherPalette.danger
+        case .notInstalled, .installedNotRunning: return LauncherPalette.building
+        }
+    }
+
     private var pinValid: Bool {
         pin.count == 4 && pin.allSatisfy(\.isNumber)
     }
@@ -242,6 +264,19 @@ package struct StreamingCard: View {
             // .unknown for now and shown as unknown, never as granted; sessionState only
             // reports .offline/.available so far, other states fall through to a reserved
             // label until the host reports them for real.
+            CardDivider()
+            CardRow(loc.t("stream.ojd"), detail: ojdText, detail2: ojdHint, dot: ojdDot) {
+                switch store.ojdStatus {
+                case .notInstalled:
+                    Button(loc.t("stream.ojdInstall")) { store.openOJDInstall() }
+                        .padTarget("set.streamOJDInstall", scope: "main") { store.openOJDInstall() }
+                case .installedNotRunning, .needsAttention:
+                    Button(loc.t("stream.ojdOpen")) { store.openOJDApp() }
+                        .padTarget("set.streamOJDOpen", scope: "main") { store.openOJDApp() }
+                case .running:
+                    EmptyView()
+                }
+            }
             CardDivider()
             CardRow(loc.t("stream.pairedClients"),
                     detail: store.pairedClientsUnavailable && store.pairedClients.isEmpty

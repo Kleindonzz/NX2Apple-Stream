@@ -270,6 +270,7 @@ public struct StreamingView: View {
             }
             Toggle(ShellStrings.text("Show performance stats"), isOn: $core.settings.showStats)
             Toggle(ShellStrings.text("Swap A/B and X/Y buttons"), isOn: $core.settings.swapABXYButtons)
+            Toggle(ShellStrings.text("Keyboard fallback for controller"), isOn: $core.settings.keyboardFallback)
             Text(ShellStrings.text("Moonlight settings for the next connection. If the picture is black, try the H.264 codec."))
                 .font(.caption).foregroundStyle(.secondary)
         } header: {

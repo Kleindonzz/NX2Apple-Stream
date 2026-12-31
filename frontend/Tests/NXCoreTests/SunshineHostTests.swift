@@ -252,4 +252,33 @@ final class SunshineHostTests: XCTestCase {
         XCTAssertNil(SystemSunshineHost.confWithPrepCommands(
             "global_prep_cmd = not-json\n", scriptPath: "/tmp/nx2apple-prep.sh"))
     }
+
+    func testOpenJoystickDriverStatusAndConf() {
+        XCTAssertEqual(OpenJoystickDriver.status(
+            installed: false, running: false, version: nil,
+            diagnoseExit: nil, diagnoseOutput: ""), .notInstalled)
+        XCTAssertEqual(OpenJoystickDriver.status(
+            installed: true, running: false, version: "0.9.3",
+            diagnoseExit: nil, diagnoseOutput: ""),
+            .installedNotRunning(version: "0.9.3"))
+        XCTAssertTrue(OpenJoystickDriver.status(
+            installed: true, running: true, version: "0.9.3",
+            diagnoseExit: 0, diagnoseOutput: "all checks passed").isUsable)
+        if case .needsAttention = OpenJoystickDriver.status(
+            installed: true, running: true, version: nil,
+            diagnoseExit: 1, diagnoseOutput: "Input Monitoring denied") {
+        } else { XCTFail("denied diagnose must need attention") }
+        let on = OpenJoystickDriver.confWithOJD(
+            "sunshine_name = NX2Apple\nojd_gamepads = disabled\n", enabled: true)
+        XCTAssertTrue(on.contains("sunshine_name = NX2Apple"))
+        XCTAssertTrue(on.contains("controller = enabled"))
+        XCTAssertTrue(on.contains("ojd_gamepads = enabled"))
+        XCTAssertTrue(on.contains("ojd_rumble = enabled"))
+        XCTAssertEqual(on.components(separatedBy: "ojd_gamepads").count, 2)
+        let off = OpenJoystickDriver.confWithOJD(on, enabled: false)
+        XCTAssertTrue(off.contains("ojd_gamepads = disabled"))
+        XCTAssertEqual(OpenJoystickDriver.commandPath { $0 == "/usr/local/bin/ojd" },
+                       "/usr/local/bin/ojd")
+        XCTAssertNil(OpenJoystickDriver.commandPath { _ in false })
+    }
 }

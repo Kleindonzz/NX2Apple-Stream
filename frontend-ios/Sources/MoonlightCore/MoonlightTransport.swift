@@ -37,6 +37,10 @@ public struct StreamingConfiguration: Equatable, Sendable {
     /// buttons go by printed label. On swaps A<->B and X<->Y once,
     /// into Xbox positions, for hosts/games that read by position.
     public var swapABXYButtons = false
+    /// Pad-to-keyboard fallback. On by default (hosts without a virtual
+    /// gamepad need it); turn off when the host has one (OpenJoystickDriver
+    /// on the Mac) so pad and keys do not double-input.
+    public var keyboardFallback = true
 
     public init(platform: StreamingPlatform = .current) {
         self.platform = platform
