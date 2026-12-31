@@ -382,6 +382,7 @@ public final class LimelightTransport: MoonlightTransport, @unchecked Sendable {
             attempt.events(event)
         }
         let host = attempt.host
+        StreamingLog.record("attempt start host=\(host.address) httpsPort=\(host.httpsPort) pairedRecord=\(store.loadRecord(address: host.address) != nil)")
 
         // Client identity: generate once, keep in the Keychain, and cache
         // it in memory so a store failure neither stops pairing before
@@ -393,7 +394,7 @@ public final class LimelightTransport: MoonlightTransport, @unchecked Sendable {
         var identity = store.loadIdentity() ?? cached
         if identity == nil {
             guard var generated = PairingCoreFactory.generateIdentity() else {
-                NSLog("[NX2Apple pairing] client identity generation unavailable")
+                StreamingLog.record("identity generation unavailable")
                 emit(.failed(.pairingUnavailable))
                 return
             }
@@ -403,7 +404,7 @@ public final class LimelightTransport: MoonlightTransport, @unchecked Sendable {
                 // failing before getservercert is ever sent (which left
                 // the Mac rejecting a PIN with no pending request). The
                 // cache makes retries reuse this same certificate.
-                NSLog("[NX2Apple pairing] client identity Keychain save failed, keeping in memory")
+                StreamingLog.record("identity Keychain save failed, keeping in memory")
             }
             identity = generated
         }
@@ -432,14 +433,13 @@ public final class LimelightTransport: MoonlightTransport, @unchecked Sendable {
                 path: "/serverinfo", query: "uniqueid=\(effectiveUniqueId)",
                 useHttps: false, timeoutMs: 5000))
             guard let parsed = MoonlightXML.parseServerInfo(data) else {
-                NSLog("[NX2Apple pairing] serverinfo reply did not parse")
+                StreamingLog.record("serverinfo reply did not parse")
                 emit(.pairingOutcome(.authFailed))
                 return
             }
             info = parsed
         } catch {
-            NSLog("[NX2Apple pairing] serverinfo fetch failed: %@",
-                  String(describing: error))
+            StreamingLog.record("serverinfo fetch failed: \(error)")
             if isCurrent(generation) {
                 // An HTTP refusal is the Mac answering, not silence.
                 if let transportError = error as? PairingTransportError,
@@ -451,10 +451,7 @@ public final class LimelightTransport: MoonlightTransport, @unchecked Sendable {
             }
             return
         }
-        NSLog("[NX2Apple pairing] serverinfo appversion=%@ paired=%@ httpsPort=%@",
-              info.appVersion ?? "nil",
-              info.isPaired.map { String(describing: $0) } ?? "nil",
-              info.httpsPort.map { String(describing: $0) } ?? "nil")
+        StreamingLog.record("serverinfo appversion=\(info.appVersion ?? "nil") paired=\(info.isPaired.map { String(describing: $0) } ?? "nil") httpsPort=\(info.httpsPort.map { String(describing: $0) } ?? "nil") serverId=\(info.serverId ?? "nil")")
         emit(.serverInfo(info))
         let httpsPort = info.httpsPort ?? host.httpsPort
         if httpsPort != host.httpsPort {
@@ -482,7 +479,7 @@ public final class LimelightTransport: MoonlightTransport, @unchecked Sendable {
         }
 
         guard activeExecutor.clientIdentityAvailable else {
-            NSLog("[NX2Apple pairing] client identity unavailable for mTLS")
+            StreamingLog.record("client identity unavailable for mTLS")
             emit(.pairingOutcome(.authFailed))
             return
         }
@@ -515,7 +512,7 @@ public final class LimelightTransport: MoonlightTransport, @unchecked Sendable {
                                              deviceName: deviceName,
                                              appVersion: nil)
         guard let engine else {
-            NSLog("[NX2Apple pairing] pairing engine allocation failed")
+            StreamingLog.record("pairing engine allocation failed")
             emit(.failed(PairingCoreFactory.isAvailable
                          ? .authFailed : .pairingUnavailable))
             return
@@ -523,6 +520,11 @@ public final class LimelightTransport: MoonlightTransport, @unchecked Sendable {
         let result = await PairingExchange.run(
             engine: engine,
             send: { request in
+                // Stage log without PIN/cert material: path + phrase only,
+                // so the phone log shows exactly which exchange step stalls.
+                let phrase = request.query?.split(separator: "&")
+                    .first { $0.hasPrefix("phrase=") }.map(String.init) ?? ""
+                StreamingLog.record("pair request \(request.path) \(phrase) https=\(request.useHttps)")
                 if request.path == "/pair",
                    request.query?.contains("phrase=getservercert") == true {
                     emit(.pairingPin(pairingPin))
@@ -530,8 +532,7 @@ public final class LimelightTransport: MoonlightTransport, @unchecked Sendable {
                 return try await activeExecutor.send(request)
             },
             isCancelled: { [weak self] in !(self?.isCurrent(generation) ?? false) })
-        NSLog("[NX2Apple pairing] exchange finished: %@",
-              String(describing: result))
+        StreamingLog.record("pairing exchange finished: \(result)")
         switch result {
         case .cancelled:
             return

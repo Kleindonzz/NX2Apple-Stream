@@ -52,6 +52,11 @@ import NXCore
     @Published package private(set) var removingClientID: String?
     @Published package private(set) var removeClientFailed = false
     @Published package private(set) var sessionState: SunshineSessionState = .offline
+    /// Runtime log for the streaming card: launcher-side events (start/stop,
+    /// PIN pairing outcome, paired-list reads) plus the tail of Sunshine's
+    /// own log, so a pairing failure can be read in Settings directly.
+    @Published package private(set) var runtimeLog = ""
+    private var logEvents: [String] = []
     /// One paired Apple TV from devicectl's JSON: stable id plus the device's own name
     /// (the plain-text table garbles non-ASCII names and mixes in iPhones).
     package struct AppleTVDevice: Equatable, Sendable, Identifiable {
@@ -106,6 +111,37 @@ import NXCore
 
     /// Reads the install, the process and the address again. The card calls it when it appears, and the
     /// actions call it after they run, because Sunshine takes a moment to come up or go away.
+    package func recordLog(_ message: String) {
+        let stamp = DateFormatter.localizedString(from: Date(), dateStyle: .none, timeStyle: .medium)
+        logEvents.append("[\(stamp)] \(message)")
+        if logEvents.count > 200 { logEvents.removeFirst(logEvents.count - 200) }
+        rebuildRuntimeLog(sunshineTail: nil)
+    }
+
+    package func clearLog() {
+        logEvents.removeAll()
+        rebuildRuntimeLog(sunshineTail: nil)
+    }
+
+    private func rebuildRuntimeLog(sunshineTail: String?) {
+        var parts = ["== Launcher events =="]
+        parts += logEvents.isEmpty ? ["(none yet)"] : logEvents
+        if let sunshineTail {
+            let tailLines = sunshineTail.split(separator: "\n").suffix(120)
+            parts += ["", "== Sunshine log (tail) =="]
+            parts += tailLines.isEmpty ? ["(no Sunshine log found)"] : tailLines.map(String.init)
+        }
+        runtimeLog = parts.joined(separator: "\n")
+    }
+
+    /// Re-reads Sunshine's log tail into the runtime log the card shows.
+    package func refreshRuntimeLog() {
+        Task {
+            let tail = await Task.detached { Self.sunshineLogTail() }.value
+            rebuildRuntimeLog(sunshineTail: tail)
+        }
+    }
+
     @discardableResult
     package func refresh() -> Task<Void, Never> {
         let host = host
@@ -123,6 +159,8 @@ import NXCore
                 SunshinePermissions.fromLog(Self.sunshineLogTail(), running: found.1,
                                             apiReachable: false)
             }.value
+            recordLog("refresh: state=\(state) bundled=\(bundled) lan=\(lanAddress ?? "nil") paired=\(pairedClients.count) pairedUnavailable=\(pairedClientsUnavailable)")
+            refreshRuntimeLog()
             registerLauncherAppIfNeeded()
         }
     }
@@ -260,6 +298,7 @@ import NXCore
             }.value
             if host.isBundled(path: path) { credentials.save(.defaultManaged) }
             startFailed = refused
+            recordLog("start Sunshine path=\(path) refused=\(refused)")
             await settle(untilRunning: !refused)
             if !refused {
                 if let saved = storedCredentials(for: path) {
@@ -276,6 +315,7 @@ import NXCore
         let host = host
         Task {
             await Task.detached { host.stop() }.value
+            recordLog("stop Sunshine")
             await settle(untilRunning: false)
             busy = false
         }
@@ -295,8 +335,10 @@ import NXCore
         let typed = (username.trimmingCharacters(in: .whitespaces), password)
         let launcherPath = launcherPath
         Task {
+            recordLog("PIN pairing submitted (bundled=\(bundled))")
             pairOutcome = await Self.performPair(pin: pin, path: path, host: host,
                                                  credentials: credentials, typed: typed)
+            recordLog("PIN pairing outcome: \(pairOutcome)")
             if pairOutcome == .paired,
                let saved = storedCredentials(for: path) {
                 await Self.cleanupStaleDuplicates(credentials: saved)

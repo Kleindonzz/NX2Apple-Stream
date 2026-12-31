@@ -14,6 +14,7 @@ package struct StreamingCard: View {
     @EnvironmentObject var loc: Localizer
     @State private var pin = ""
     @State private var appleTVPageOpen = false
+    @State private var logOpen = false
     @State private var clientToRemove: SunshinePairedClient?
     /// Opens the big-screen library overlay (owned by the launcher); nil where there is none (gallery).
     var onOpenBigScreen: (() -> Void)? = nil
@@ -279,6 +280,13 @@ package struct StreamingCard: View {
                 CardDivider()
                 CardRow(loc.t("stream.address"), detail: address, detail2: loc.t("stream.addressHint")) { EmptyView() }
             }
+            CardDivider()
+            CardRow(loc.t("stream.log"), detail: loc.t("stream.logHint")) {
+                Button(loc.t("stream.logView")) {
+                    store.refreshRuntimeLog()
+                    logOpen = true
+                }
+            }
         }
         .onAppear { store.refresh(); store.refreshAppleTVs() }
         .onChange(of: store.pairOutcome) { outcome in
@@ -296,6 +304,25 @@ package struct StreamingCard: View {
         }
         .sheet(isPresented: $appleTVPageOpen) {
             AppleTVBuildView(store: store).environmentObject(loc)
+        }
+        .sheet(isPresented: $logOpen) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(loc.t("stream.log")).font(.headline)
+                ScrollView {
+                    Text(store.runtimeLog.isEmpty ? loc.t("stream.logEmpty") : store.runtimeLog)
+                        .font(.system(.caption, design: .monospaced))
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                HStack {
+                    Button(loc.t("stream.logRefresh")) { store.refreshRuntimeLog() }
+                    Button(loc.t("stream.logClear"), role: .destructive) { store.clearLog() }
+                    Spacer()
+                    Button(loc.t("stream.logClose")) { logOpen = false }
+                }
+            }
+            .padding(20)
+            .frame(minWidth: 640, minHeight: 420)
         }
     }
 }

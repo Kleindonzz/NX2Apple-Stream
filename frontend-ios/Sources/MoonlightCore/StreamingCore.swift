@@ -26,6 +26,8 @@ public final class StreamingCore: ObservableObject {
     @Published public private(set) var appSelection: StreamingAppSelection?
     /// Latest authoritative server-info from the host (kk 3).
     @Published public private(set) var serverInfo: StreamingServerInfo?
+    /// Runtime log lines for the streaming page (discovery/pairing stages).
+    @Published public private(set) var runtimeLog = ""
     @Published public var selectedAddress: String? {
         didSet { defaults.set(selectedAddress, forKey: Self.lastHostKey) }
     }
@@ -57,6 +59,8 @@ public final class StreamingCore: ObservableObject {
     // MARK: - Discovery
 
     public func startDiscovery() {
+        StreamingLog.record("discovery started (_nvstream._tcp)")
+        refreshLog()
         stopDiscovery()
         discovery = discoveredNames.isEmpty ? .searching : .found(discoveredHosts)
         let browser = NWBrowser(for: .bonjour(type: "_nvstream._tcp", domain: nil), using: .tcp)
@@ -64,7 +68,10 @@ public final class StreamingCore: ObservableObject {
             Task { @MainActor in
                 guard let self else { return }
                 switch state {
-                case .failed(let error): self.discovery = .failed(String(describing: error))
+                case .failed(let error):
+                    StreamingLog.record("discovery failed: \(error)")
+                    self.refreshLog()
+                    self.discovery = .failed(String(describing: error))
                 case .cancelled: self.discovery = self.discoveredNames.isEmpty ? .none : .found(self.discoveredHosts)
                 default: break
                 }
@@ -78,6 +85,8 @@ public final class StreamingCore: ObservableObject {
             Task { @MainActor in
                 guard let self else { return }
                 self.discoveredNames = Array(Set(names)).sorted()
+                StreamingLog.record("discovery found: \(self.discoveredNames.isEmpty ? "(none)" : self.discoveredNames.joined(separator: ", "))")
+                self.refreshLog()
                 self.refreshOnlineFlags()
                 self.discovery = self.discoveredNames.isEmpty ? .none : .found(self.discoveredHosts)
             }
@@ -157,6 +166,8 @@ public final class StreamingCore: ObservableObject {
     /// Moves phase through pairing(pin) -> connecting -> inLibrary, or failed/coreUnavailable.
     public func startPairing() {
         guard let selectedAddress else { return }
+        StreamingLog.record("pair/connect tapped for \(selectedAddress), phase=\(phase)")
+        refreshLog()
         // One attempt at a time: a second tap while pairing/connecting must
         // not restart the exchange under the PIN the user is typing.
         switch phase {
@@ -167,6 +178,8 @@ public final class StreamingCore: ObservableObject {
             addHost(address: selectedAddress)
         }
         guard transport.isAvailable else {
+            StreamingLog.record("transport unavailable (core not in this build)")
+            refreshLog()
             phase = .coreUnavailable
             return
         }
@@ -217,7 +230,17 @@ public final class StreamingCore: ObservableObject {
         }
     }
 
+    /// Re-reads the log buffer into the published property the page shows.
+    public func refreshLog() { runtimeLog = StreamingLog.snapshot() }
+
+    public func clearLog() {
+        StreamingLog.clear()
+        runtimeLog = ""
+    }
+
     private func handle(_ event: StreamingTransportEvent, address: String) {
+        StreamingLog.record("event \(event) from \(address)")
+        defer { refreshLog() }
         switch event {
         case .serverInfo(let info):
             serverInfo = info

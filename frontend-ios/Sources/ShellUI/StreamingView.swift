@@ -38,6 +38,7 @@ public struct StreamingView: View {
                 if !core.savedHosts.isEmpty { savedSection }
                 manualSection
                 if let selected { connectionSection(selected) }
+                logSection
             }
             .navigationTitle(ShellStrings.text("Streaming"))
             .toolbar {
@@ -46,7 +47,7 @@ public struct StreamingView: View {
                 }
             }
         }
-        .onAppear { core.startDiscovery() }
+        .onAppear { core.startDiscovery(); core.refreshLog() }
         .onDisappear { core.stopDiscovery() }
     }
 
@@ -219,6 +220,28 @@ public struct StreamingView: View {
             Text(ShellStrings.text("Streaming is built into this launcher. Pairing here will open straight into the Mac library once the streaming core lands."))
                 .foregroundStyle(.secondary)
             Button(ShellStrings.text("Back")) { core.cancel() }
+        }
+    }
+
+    // MARK: - Runtime log
+
+    /// Pairing/connection stages with timestamps, readable and copyable on
+    /// the phone so a failure can be diagnosed without a Mac console.
+    private var logSection: some View {
+        Section(ShellStrings.text("Runtime log")) {
+            if core.runtimeLog.isEmpty {
+                Text(ShellStrings.text("No log yet. Start discovery or pairing and the stages will appear here."))
+                    .foregroundStyle(.secondary)
+            } else {
+                Text(core.runtimeLog)
+                    .font(.system(.caption, design: .monospaced))
+                    .textSelection(.enabled)
+            }
+            HStack {
+                Button(ShellStrings.text("Refresh log")) { core.refreshLog() }
+                Spacer()
+                Button(ShellStrings.text("Clear log"), role: .destructive) { core.clearLog() }
+            }
         }
     }
 

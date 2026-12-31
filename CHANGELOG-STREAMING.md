@@ -3,6 +3,7 @@
 NX2Apple-Stream 新增串流功能的每次修复、变更都记录在这里，最新在上。上游功能更新见 CHANGELOG.md。
 
 ## 2026-12-31
+- iOS 与 macOS 都添加运行日志查看（用户指令，定位配对连接问题）：iOS 串流页新增「运行日志」区（发现/配对/连接每阶段带时间戳，含 serverinfo 结果与 /pair 各 phrase 阶段，不记 PIN/证书/凭据，可刷新/清空/长按复制）；macOS 设置→串流新增「查看日志」（启动台事件：刷新状态/启停/PIN 提交与结果/已配对数 + Sunshine 自身日志尾 120 行，可刷新/清空/选中复制）。10 语新增 stream.log* 键（中/英/德/法实译，其余英文）。未 Apple 编译、未真机验证，不要直接编（等用户说编）。
 - Sunshine 默认账号密码都设为 sunshine（用户指令）+ 修手机仍配不上：此前内置副本用随机生成密码存 Keychain，且真机截图运行路径是 /private/var/...（复制出的 Sunshine.app 带隔离属性被 App Translocation 转置），isBundled 判成外部安装，设置卡要求填网页账号、配对用空凭据，PIN 被拒、已配对列表读不到。修复：默认凭据 sunshine/sunshine，启动内置副本前停机状态 --creds 写入（旧随机密码自动迁移），运行中双槽位都读不到时接管重置一次，配对与列表一律用默认账号不再被 Keychain 旧值遮蔽，外部账号框预填 sunshine/sunshine；转置路径判内置，复制到稳定位置时清除隔离属性防转置，稳定副本加入候选路径。补 SunshineHostTests 两例。未 Apple 编译、未真机验证，不要直接编（等用户说编）。
 - tvOS 构建页接通签名打包安装：用 iOS 安装选定的 Xcode 团队（无则取 Xcode/钥匙串首个团队）生成 DmShellTV 工程（不构建游戏、不传数据），xcodebuild -allowProvisioningUpdates 签名（标识被他队占用时换团队变体重试，同 iOS 安装），devicectl 安装到选中的 Apple TV；失败按 sign-failed/install-failed 显示真实尾行。已配对列表读不到修复：托管/外部双凭据槽位都试（运行副本路径与槽位对不上时不再直接报不可用），都失败且为内置副本时接管一次托管凭据再读。参照 OpenXMB/Solinear 主机账号随主机。未 Apple 编译、未真机验证，待 dev 本地重编后确认。
 - Sunshine 权限不再显示未知：按 Sunshine 自身日志（最新启动段）+ API 可达性真实检测屏幕录制/本地网络/系统音频，逐项显示已允许/未允许/未知并提供打开系统设置（参照 OpenXMB/Solinear 主机控制，GPL-3.0）。
