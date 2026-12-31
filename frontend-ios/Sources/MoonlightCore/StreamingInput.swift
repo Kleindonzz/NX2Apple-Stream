@@ -16,41 +16,6 @@ public struct StreamingControllerState: Equatable, Sendable {
 
     public init() {}
 
-    /// True when no button, trigger or stick input is being reported.
-    public var isNeutral: Bool {
-        buttonFlags == 0 && leftTrigger == 0 && rightTrigger == 0
-            && leftStickX == 0 && leftStickY == 0
-            && rightStickX == 0 && rightStickY == 0
-    }
-
-    /// Names for a Limelight button-flag mask, in a stable order for logs.
-    public static func buttonNames(for flags: Int32) -> [String] {
-        let buttons: [(Int32, String)] = [
-            (Button.a, "A"), (Button.b, "B"), (Button.x, "X"), (Button.y, "Y"),
-            (Button.leftBumper, "LB"), (Button.rightBumper, "RB"),
-            (Button.leftStick, "L3"), (Button.rightStick, "R3"),
-            (Button.back, "Back"), (Button.start, "Start"),
-            (Button.up, "Up"), (Button.down, "Down"),
-            (Button.left, "Left"), (Button.right, "Right"),
-        ]
-        return buttons.compactMap { flags & $0.0 != 0 ? $0.1 : nil }
-    }
-
-    public var pressedButtonNames: [String] {
-        Self.buttonNames(for: buttonFlags)
-    }
-
-    /// Compact state for the streaming runtime log. This is deliberately
-    /// not logged for every 60 Hz poll; callers log edges and summaries.
-    public var logSummary: String {
-        let buttons = pressedButtonNames.isEmpty
-            ? "none" : pressedButtonNames.joined(separator: "+")
-        return "controller=\(controllerNumber) mask=0x\(String(activeGamepadMask, radix: 16)) "
-            + "buttons=\(buttons) flags=0x\(String(buttonFlags, radix: 16)) "
-            + "lt=\(leftTrigger) rt=\(rightTrigger) "
-            + "ls=(\(leftStickX),\(leftStickY)) rs=(\(rightStickX),\(rightStickY))"
-    }
-
     public enum Button {
         public static let a: Int32 = 0x1000
         public static let b: Int32 = 0x2000
@@ -66,5 +31,31 @@ public struct StreamingControllerState: Equatable, Sendable {
         public static let down: Int32 = 0x0002
         public static let left: Int32 = 0x0004
         public static let right: Int32 = 0x0008
+    }
+}
+
+/// Keyboard fallback for hosts with no virtual gamepad: Sunshine on macOS
+/// cannot create one without the separately licensed Virtual HID Broker,
+/// so controller packets arrive and nothing on the Mac moves (device
+/// report: phone Pro Controller recognized, launcher uncontrollable).
+/// Keyboard input does work on macOS Sunshine (CoreGraphics), so the
+/// session also maps pad state to Win32 virtual keys the launcher
+/// navigates with. The real controller event is still sent for hosts
+/// that do have a virtual pad.
+public enum StreamingControllerKeyboard {
+    /// Win32 VK codes currently held for this pad state.
+    public static func heldKeys(_ state: StreamingControllerState) -> Set<Int16> {
+        var keys: Set<Int16> = []
+        let flags = state.buttonFlags
+        let stick: Int16 = 16000
+        if flags & StreamingControllerState.Button.left != 0 || state.leftStickX < -stick { keys.insert(0x25) }
+        if flags & StreamingControllerState.Button.up != 0 || state.leftStickY > stick { keys.insert(0x26) }
+        if flags & StreamingControllerState.Button.right != 0 || state.leftStickX > stick { keys.insert(0x27) }
+        if flags & StreamingControllerState.Button.down != 0 || state.leftStickY < -stick { keys.insert(0x28) }
+        if flags & StreamingControllerState.Button.a != 0 || flags & StreamingControllerState.Button.start != 0 { keys.insert(0x0D) }
+        if flags & StreamingControllerState.Button.b != 0 || flags & StreamingControllerState.Button.back != 0 { keys.insert(0x1B) }
+        if flags & StreamingControllerState.Button.x != 0 { keys.insert(0x20) }
+        if flags & StreamingControllerState.Button.y != 0 { keys.insert(0x09) }
+        return keys
     }
 }

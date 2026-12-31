@@ -67,30 +67,6 @@ final class MoonlightStreamTests: XCTestCase {
         XCTAssertEqual(info?.supportsHEVC, true)
     }
 
-    func testControllerLogSummaryAndButtonNames() {
-        var state = StreamingControllerState()
-        XCTAssertTrue(state.isNeutral)
-        XCTAssertEqual(state.pressedButtonNames, [])
-        XCTAssertTrue(state.logSummary.contains("buttons=none"))
-
-        state.buttonFlags = StreamingControllerState.Button.a
-            | StreamingControllerState.Button.leftBumper
-            | StreamingControllerState.Button.up
-        state.leftTrigger = 128
-        state.leftStickX = -16_384
-        state.leftStickY = 8_192
-        XCTAssertFalse(state.isNeutral)
-        XCTAssertEqual(state.pressedButtonNames, ["A", "LB", "Up"])
-        XCTAssertEqual(
-            StreamingControllerState.buttonNames(
-                for: StreamingControllerState.Button.start
-                    | StreamingControllerState.Button.right),
-            ["Start", "Right"])
-        XCTAssertTrue(state.logSummary.contains("buttons=A+LB+Up"))
-        XCTAssertTrue(state.logSummary.contains("lt=128"))
-        XCTAssertTrue(state.logSummary.contains("ls=(-16384,8192)"))
-    }
-
     func testSettingsDefaultsAndConfiguration() {
         let settings = StreamingSettings(platform: .iPhone)
         XCTAssertEqual(settings.resolution, .p1080)
@@ -132,5 +108,18 @@ final class MoonlightStreamTests: XCTestCase {
         settings.bitRateMbps = 80
         let data = try JSONEncoder().encode(settings)
         XCTAssertEqual(try JSONDecoder().decode(StreamingSettings.self, from: data), settings)
+    }
+
+    func testControllerKeyboardFallbackMapping() {
+        var state = StreamingControllerState()
+        XCTAssertTrue(StreamingControllerKeyboard.heldKeys(state).isEmpty)
+        state.buttonFlags = StreamingControllerState.Button.a
+            | StreamingControllerState.Button.right
+        XCTAssertEqual(StreamingControllerKeyboard.heldKeys(state), [0x0D, 0x27])
+        state.buttonFlags = StreamingControllerState.Button.b
+        state.leftStickY = 20000
+        XCTAssertEqual(StreamingControllerKeyboard.heldKeys(state), [0x1B, 0x26])
+        state.leftStickY = 1000
+        XCTAssertEqual(StreamingControllerKeyboard.heldKeys(state), [0x1B])
     }
 }
