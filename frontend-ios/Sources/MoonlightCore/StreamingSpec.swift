@@ -269,3 +269,116 @@ public enum StreamingSourceOffer {
     public static let repositoryURL = "https://github.com/Kleindonzz/NX2Apple-Stream"
     public static let releaseCommitPlaceholder = "<release-commit>"
 }
+
+// MARK: - Moonlight settings (iOS built-in streaming settings)
+
+/// Video codec choice, Moonlight's "Video codec" setting. Automatic picks
+/// HEVC when the host reports it and H.264 otherwise; the forced choices
+/// are the escape hatch when one codec decodes black on a device.
+public enum StreamingCodecPreference: String, Codable, Equatable, Sendable, CaseIterable {
+    case automatic
+    case hevc
+    case h264
+}
+
+/// Audio channel layout, Moonlight's "Audio configuration" setting.
+public enum StreamingAudioConfiguration: String, Codable, Equatable, Sendable, CaseIterable {
+    case stereo
+    case surround51
+    case surround71
+
+    public var channelCount: Int32 {
+        switch self { case .stereo: 2; case .surround51: 6; case .surround71: 8 }
+    }
+    public var channelMask: Int32 {
+        switch self { case .stereo: 0x3; case .surround51: 0x3F; case .surround71: 0x63F }
+    }
+    /// MAKE_AUDIO_CONFIGURATION(channelCount, channelMask) from Limelight.h.
+    public var audioConfigurationValue: Int32 {
+        (channelMask << 16) | (channelCount << 8) | 0xCA
+    }
+    /// SURROUNDAUDIOINFO_FROM_AUDIO_CONFIGURATION for /launch and /resume.
+    public var surroundAudioInfo: Int32 { (channelMask << 16) | channelCount }
+}
+
+/// How the video fills the screen, Moonlight's video scaling preference.
+public enum StreamingVideoScaling: String, Codable, Equatable, Sendable, CaseIterable {
+    case fit
+    case fill
+    case stretch
+}
+
+/// Resolution presets from Moonlight's settings, plus the platform default.
+public enum StreamingResolutionPreset: String, Codable, Equatable, Sendable, CaseIterable {
+    case p720
+    case p1080
+    case p1440
+    case p2160
+
+    public var width: Int {
+        switch self { case .p720: 1280; case .p1080: 1920; case .p1440: 2560; case .p2160: 3840 }
+    }
+    public var height: Int {
+        switch self { case .p720: 720; case .p1080: 1080; case .p1440: 1440; case .p2160: 2160 }
+    }
+    public var label: String { "\(width)×\(height)" }
+}
+
+/// The Moonlight settings the built-in client exposes, persisted as one
+/// JSON blob. Defaults match the previous fixed configuration (iPhone
+/// 1080p60 20 Mbps, Apple TV 4K60 40 Mbps, automatic codec, stereo).
+public struct StreamingSettings: Codable, Equatable, Sendable {
+    public var resolution: StreamingResolutionPreset
+    public var frameRate: Int
+    public var bitRateMbps: Int
+    public var codecPreference: StreamingCodecPreference
+    public var enableHDR: Bool
+    public var framePacing: Bool
+    public var audioConfiguration: StreamingAudioConfiguration
+    public var playAudioOnPC: Bool
+    public var optimizeGameSettings: Bool
+    public var quitAppOnDisconnect: Bool
+    public var videoScaling: StreamingVideoScaling
+    public var showStats: Bool
+
+    public init(platform: StreamingPlatform = .current) {
+        switch platform {
+        case .iPhone:
+            resolution = .p1080; bitRateMbps = 20
+        case .appleTV:
+            resolution = .p2160; bitRateMbps = 40
+        }
+        frameRate = 60
+        codecPreference = .automatic
+        enableHDR = false
+        framePacing = false
+        audioConfiguration = .stereo
+        playAudioOnPC = false
+        optimizeGameSettings = false
+        quitAppOnDisconnect = true
+        videoScaling = .stretch
+        showStats = false
+    }
+
+    /// Frame rates Moonlight offers.
+    public static let frameRates = [30, 60, 90, 120]
+
+    public func configuration(platform: StreamingPlatform = .current) -> StreamingConfiguration {
+        var config = StreamingConfiguration(platform: platform)
+        config.width = resolution.width
+        config.height = resolution.height
+        config.frameRate = frameRate
+        config.bitRateKbps = bitRateMbps * 1000
+        config.codecPreference = codecPreference
+        config.codec = codecPreference == .h264 ? .h264 : .hevc
+        config.enableHDR = enableHDR
+        config.framePacing = framePacing
+        config.audioConfiguration = audioConfiguration
+        config.playAudioOnPC = playAudioOnPC
+        config.optimizeGameSettings = optimizeGameSettings
+        config.quitAppOnDisconnect = quitAppOnDisconnect
+        config.videoScaling = videoScaling
+        config.showStats = showStats
+        return config
+    }
+}

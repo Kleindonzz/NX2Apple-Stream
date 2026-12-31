@@ -35,6 +35,19 @@ public final class StreamingCore: ObservableObject {
         didSet { defaults.set(selectedAddress, forKey: Self.lastHostKey) }
     }
 
+    /// Moonlight settings, persisted; every change rebuilds the
+    /// configuration the next connection uses.
+    @Published public var settings: StreamingSettings {
+        didSet {
+            if let data = try? JSONEncoder().encode(settings) {
+                defaults.set(data, forKey: Self.settingsKey)
+            }
+            let pin = configuration.pairingPin
+            configuration = settings.configuration()
+            configuration.pairingPin = pin
+        }
+    }
+
     public var configuration = StreamingConfiguration()
 
     private let transport: MoonlightTransport
@@ -52,11 +65,17 @@ public final class StreamingCore: ObservableObject {
     private static let hostsKey = "streaming.hosts"
     private static let lastHostKey = "streaming.lastHost"
     private static let pairedHostsKey = "streaming.pairedHosts"
+    private static let settingsKey = "streaming.settings"
 
     public init(transport: MoonlightTransport = LimelightTransport(),   // real server-info, pairing, applist/launch and decode/render/audio/input
                 defaults: UserDefaults = .standard) {
         self.transport = transport
         self.defaults = defaults
+        let loadedSettings = defaults.data(forKey: Self.settingsKey)
+            .flatMap { try? JSONDecoder().decode(StreamingSettings.self, from: $0) }
+            ?? StreamingSettings()
+        self.settings = loadedSettings
+        self.configuration = loadedSettings.configuration()
         let paired = Set(defaults.stringArray(forKey: Self.pairedHostsKey) ?? [])
         savedHosts = (defaults.stringArray(forKey: Self.hostsKey) ?? []).map {
             StreamingHost(address: $0, isPaired: paired.contains($0))
@@ -419,6 +438,7 @@ public final class StreamingCore: ObservableObject {
 
     /// Hardware decode surface for the streaming page while inLibrary.
     public var streamDisplayLayer: CALayer? { transport.streamDisplayLayer }
+    public var streamStatsText: String { transport.streamStatsText }
 
     /// Normalized touch on the video area; false when the host has no
     /// touch events (page falls back to mouse position + button).

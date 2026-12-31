@@ -12,7 +12,7 @@ public struct StreamingConfiguration: Equatable, Sendable {
     public var height: Int
     public var frameRate = 60
     public var bitRateKbps: Int {
-        didSet { bitRateKbps = min(max(bitRateKbps, 1_000), 100_000) }
+        didSet { bitRateKbps = min(max(bitRateKbps, 1_000), 150_000) }
     }
     public var codec: StreamingCodec = .hevc
     /// The Sunshine application that opens straight into the launcher library.
@@ -20,6 +20,15 @@ public struct StreamingConfiguration: Equatable, Sendable {
     /// Client-generated pairing PIN for this attempt, nil when already paired.
     public var pairingPin: String?
     public var playAudioOnPC = false
+    /// Moonlight settings, applied from StreamingSettings.
+    public var codecPreference: StreamingCodecPreference = .automatic
+    public var enableHDR = false
+    public var framePacing = false
+    public var audioConfiguration: StreamingAudioConfiguration = .stereo
+    public var optimizeGameSettings = false
+    public var quitAppOnDisconnect = true
+    public var videoScaling: StreamingVideoScaling = .stretch
+    public var showStats = false
 
     public init(platform: StreamingPlatform = .current) {
         self.platform = platform
@@ -33,7 +42,19 @@ public struct StreamingConfiguration: Equatable, Sendable {
 
     /// Apply the host's server-info: authoritative for codec support (kk 3/4).
     public mutating func apply(serverInfo: StreamingServerInfo) {
-        if serverInfo.supportsHEVC == false { codec = .h264 }
+        // Only Automatic follows the host report; a forced codec stays.
+        if codecPreference == .automatic, serverInfo.supportsHEVC == false {
+            codec = .h264
+        }
+    }
+
+    /// supportedVideoFormats mask for LiStartConnection. HDR adds the
+    /// HEVC Main10 profile Moonlight negotiates for HDR streaming.
+    public var supportedVideoFormats: Int32 {
+        switch codec {
+        case .h264: return 0x001
+        case .hevc: return enableHDR ? 0x301 : 0x101
+        }
     }
 }
 
@@ -75,6 +96,8 @@ public protocol MoonlightTransport: AnyObject {
     /// Hardware decode surface to embed while streaming, nil when this
     /// build has no renderer (macOS, tests, previews).
     var streamDisplayLayer: CALayer? { get }
+    /// One-line stats for the overlay, empty when not streaming.
+    var streamStatsText: String { get }
     /// Normalized touch on the video area; false = host has no touch
     /// events, caller falls back to mouse position + button.
     @discardableResult

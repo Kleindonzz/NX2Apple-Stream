@@ -92,6 +92,7 @@ public struct StreamingView: View {
                 discoverySection
                 if !core.savedHosts.isEmpty { savedSection }
                 manualSection
+                settingsSection
                 if let selected { connectionSection(selected) }
                 logSection
             }
@@ -189,6 +190,62 @@ public struct StreamingView: View {
         .foregroundStyle(.primary)
         .accessibilityLabel(host.name)
         .accessibilityValue(badge)
+    }
+
+    // MARK: - Moonlight settings
+
+    /// Moonlight's settings, built in: resolution, frame rate, bitrate,
+    /// codec, HDR, frame pacing, audio, host behaviour and scaling.
+    /// Changes persist and apply to the next connection.
+    private var settingsSection: some View {
+        Section {
+            Picker(ShellStrings.text("Stream resolution"), selection: $core.settings.resolution) {
+                ForEach(StreamingResolutionPreset.allCases, id: \.self) { preset in
+                    Text(preset.label).tag(preset)
+                }
+            }
+            Picker(ShellStrings.text("Stream frame rate"), selection: $core.settings.frameRate) {
+                ForEach(StreamingSettings.frameRates, id: \.self) { rate in
+                    Text("\(rate) FPS").tag(rate)
+                }
+            }
+            VStack(alignment: .leading) {
+                HStack {
+                    Text(ShellStrings.text("Video bitrate"))
+                    Spacer()
+                    Text("\(core.settings.bitRateMbps) Mbps").foregroundStyle(.secondary)
+                }
+                Slider(value: Binding(
+                    get: { Double(core.settings.bitRateMbps) },
+                    set: { core.settings.bitRateMbps = Int($0.rounded()) }),
+                       in: 1...150, step: 1)
+            }
+            Picker(ShellStrings.text("Video codec"), selection: $core.settings.codecPreference) {
+                Text(ShellStrings.text("Automatic (recommended)")).tag(StreamingCodecPreference.automatic)
+                Text("HEVC").tag(StreamingCodecPreference.hevc)
+                Text("H.264").tag(StreamingCodecPreference.h264)
+            }
+            Toggle(ShellStrings.text("Enable HDR"), isOn: $core.settings.enableHDR)
+            Toggle(ShellStrings.text("Frame pacing"), isOn: $core.settings.framePacing)
+            Picker(ShellStrings.text("Audio configuration"), selection: $core.settings.audioConfiguration) {
+                Text(ShellStrings.text("Stereo audio")).tag(StreamingAudioConfiguration.stereo)
+                Text("5.1").tag(StreamingAudioConfiguration.surround51)
+                Text("7.1").tag(StreamingAudioConfiguration.surround71)
+            }
+            Toggle(ShellStrings.text("Play audio on PC"), isOn: $core.settings.playAudioOnPC)
+            Toggle(ShellStrings.text("Optimize game settings"), isOn: $core.settings.optimizeGameSettings)
+            Toggle(ShellStrings.text("Quit app after disconnect"), isOn: $core.settings.quitAppOnDisconnect)
+            Picker(ShellStrings.text("Video scaling"), selection: $core.settings.videoScaling) {
+                Text(ShellStrings.text("Fit screen")).tag(StreamingVideoScaling.fit)
+                Text(ShellStrings.text("Fill screen")).tag(StreamingVideoScaling.fill)
+                Text(ShellStrings.text("Stretch to fill")).tag(StreamingVideoScaling.stretch)
+            }
+            Toggle(ShellStrings.text("Show performance stats"), isOn: $core.settings.showStats)
+            Text(ShellStrings.text("Moonlight settings for the next connection. If the picture is black, try the H.264 codec."))
+                .font(.caption).foregroundStyle(.secondary)
+        } header: {
+            Text(ShellStrings.text("Streaming settings"))
+        }
     }
 
     // MARK: - Pair and connect
@@ -356,6 +413,20 @@ public struct StreamingView: View {
                                         ended: true)
                         })
                 #endif
+                if core.settings.showStats {
+                    VStack {
+                        HStack {
+                            Text(core.streamStatsText)
+                                .font(.system(.caption, design: .monospaced))
+                                .foregroundStyle(.white)
+                                .padding(6)
+                                .background(.black.opacity(0.55))
+                            Spacer()
+                        }
+                        Spacer()
+                    }
+                    .padding(12)
+                }
                 VStack {
                     HStack(spacing: 10) {
                         Spacer()

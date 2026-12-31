@@ -66,4 +66,47 @@ final class MoonlightStreamTests: XCTestCase {
         XCTAssertEqual(info?.codecModeSupport, 257)
         XCTAssertEqual(info?.supportsHEVC, true)
     }
+
+    func testSettingsDefaultsAndConfiguration() {
+        let settings = StreamingSettings(platform: .iPhone)
+        XCTAssertEqual(settings.resolution, .p1080)
+        XCTAssertEqual(settings.frameRate, 60)
+        XCTAssertEqual(settings.bitRateMbps, 20)
+        let config = settings.configuration(platform: .iPhone)
+        XCTAssertEqual(config.width, 1920)
+        XCTAssertEqual(config.bitRateKbps, 20_000)
+        XCTAssertEqual(config.supportedVideoFormats, 0x101)
+        XCTAssertEqual(config.audioConfiguration.surroundAudioInfo, 196610)
+    }
+
+    func testSettingsCodecHDRAndAudio() {
+        var settings = StreamingSettings(platform: .appleTV)
+        settings.codecPreference = .h264
+        settings.enableHDR = true
+        settings.audioConfiguration = .surround71
+        var config = settings.configuration(platform: .appleTV)
+        XCTAssertEqual(config.codec, .h264)
+        XCTAssertEqual(config.supportedVideoFormats, 0x001)
+        // Forced H.264 stays even when the host reports HEVC.
+        config.apply(serverInfo: StreamingServerInfo(supportsHEVC: true))
+        XCTAssertEqual(config.codec, .h264)
+        settings.codecPreference = .hevc
+        config = settings.configuration(platform: .appleTV)
+        XCTAssertEqual(config.supportedVideoFormats, 0x301)
+        XCTAssertEqual(config.audioConfiguration.channelCount, 8)
+        // Automatic falls back when the host has no HEVC.
+        settings.codecPreference = .automatic
+        config = settings.configuration(platform: .appleTV)
+        config.apply(serverInfo: StreamingServerInfo(supportsHEVC: false))
+        XCTAssertEqual(config.codec, .h264)
+    }
+
+    func testSettingsCodableRoundTrip() throws {
+        var settings = StreamingSettings(platform: .iPhone)
+        settings.resolution = .p1440
+        settings.frameRate = 120
+        settings.bitRateMbps = 80
+        let data = try JSONEncoder().encode(settings)
+        XCTAssertEqual(try JSONDecoder().decode(StreamingSettings.self, from: data), settings)
+    }
 }

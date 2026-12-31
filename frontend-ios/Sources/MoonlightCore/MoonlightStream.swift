@@ -62,7 +62,11 @@ public final class MoonlightStreamSession: @unchecked Sendable {
         // The view frames the layer at exactly 16:9, so resize (not
         // resizeAspect) like moonlight-ios: aspect handling inside the
         // layer also honors SPS PAR, which can shrink the picture.
-        displayLayer.videoGravity = .resize
+        displayLayer.videoGravity = switch configuration.videoScaling {
+        case .fit: .resizeAspect
+        case .fill: .resizeAspectFill
+        case .stretch: .resize
+        }
         displayLayer.backgroundColor = CGColor(red: 0, green: 0, blue: 0, alpha: 1)
         // Hidden until the first IDR is submitted in the hierarchy
         // (moonlight-ios), so a black layer never covers the connecting UI.
@@ -75,6 +79,16 @@ public final class MoonlightStreamSession: @unchecked Sendable {
     }
 
     public var isStarted: Bool { lock.withLock { started } }
+
+    /// One-line stream stats for the Moonlight-style overlay.
+    public var statsText: String {
+        #if os(iOS) || os(tvOS)
+        let avg = submittedFrames > 0 ? submittedBytes / submittedFrames : 0
+        return "\(configuration.width)×\(configuration.height)@\(configuration.frameRate) \(configuration.bitRateKbps / 1000) Mbps \(configuration.codec.rawValue) frames=\(submittedFrames) avgBytes=\(avg)"
+        #else
+        return ""
+        #endif
+    }
 
     // MARK: - Lifecycle
 
@@ -106,12 +120,11 @@ public final class MoonlightStreamSession: @unchecked Sendable {
             streamConfig.bitrate = Int32(config.bitRateKbps)
             streamConfig.packetSize = 1392
             streamConfig.streamingRemotely = 0   // STREAM_CFG_LOCAL, LAN only
-            // AUDIO_CONFIGURATION_STEREO = MAKE_AUDIO_CONFIGURATION(2, 0x3)
-            streamConfig.audioConfiguration = (0x3 << 16) | (2 << 8) | 0xCA
-            // VIDEO_FORMAT_H265 (0x100) with H.264 (0x1) fallback, or H.264 only.
-            streamConfig.supportedVideoFormats = config.codec == .hevc ? 0x101 : 0x001
+            streamConfig.audioConfiguration = config.audioConfiguration.audioConfigurationValue
+            streamConfig.supportedVideoFormats = config.supportedVideoFormats
             streamConfig.clientRefreshRateX100 = Int32(config.frameRate * 100)
-            streamConfig.colorSpace = 1          // COLORSPACE_REC_709
+            // HDR negotiates Rec. 2020 like Moonlight; SDR stays Rec. 709.
+            streamConfig.colorSpace = config.enableHDR ? 2 : 1
             streamConfig.colorRange = 0          // COLOR_RANGE_LIMITED
             streamConfig.encryptionFlags = -1    // ENCFLG_ALL
             withUnsafeMutableBytes(of: &streamConfig.remoteInputAesKey) { raw in
@@ -405,6 +418,9 @@ public final class MoonlightStreamSession: @unchecked Sendable {
             LiCompleteVideoFrame(handle, status)
             handle = nil
             decodeUnit = nil
+            // Moonlight frame pacing: keep one pending frame to smooth
+            // network jitter at the cost of a frame of latency.
+            if configuration.framePacing, LiGetPendingVideoFrames() == 1 { break }
         }
     }
 
@@ -441,8 +457,7 @@ public final class MoonlightStreamSession: @unchecked Sendable {
         attachedSuperlayer = superlayer
         let unit = decodeUnit.pointee
         var entry = unit.bufferList
-        var sampleData = Data()
-        var sawPictureData = false
+        var picData = Data()
         while let current = entry {
             let buffer = current.pointee
             if let data = buffer.data, buffer.length > 0 {
@@ -455,20 +470,20 @@ public final class MoonlightStreamSession: @unchecked Sendable {
                     parameterSets[buffer.bufferType] =
                         Self.parameterSetPayload(in: bytes)
                 default:                 // BUFFER_TYPE_PICDATA
-                    sawPictureData = true
-                    // Byte-for-byte moonlight-ios Annex B conversion:
-                    // scan for 00 00 01, length-prefix each NAL with
-                    // everything up to the next start code, trailing
-                    // zero bytes included. Our splitter stripped
-                    // trailing zeros and treated 00 00 00 01 as a
-                    // four-byte code, mutating the bitstream the
-                    // decoder was handed.
-                    sampleData.append(Self.lengthPrefixedAnnexB(bytes))
+                    picData.append(bytes)
                 }
             }
             entry = buffer.next
         }
-        guard sawPictureData, !sampleData.isEmpty else { return 0 }
+        // Assemble contiguous PICDATA first, then convert once, exactly
+        // as moonlight-ios submitDecodeUnit does. Converting each entry
+        // separately corrupted any NAL split across entries (a fragment
+        // without a start code went in raw, with no length prefix), so
+        // the decoder was handed a malformed sample and presented black
+        // while frames kept submitting. Moonlight on the same host
+        // showed the picture because it concatenates first.
+        let sampleData = Self.lengthPrefixedAnnexB(picData)
+        guard !picData.isEmpty, !sampleData.isEmpty else { return -1 }
 
         if formatDescription == nil || unit.frameType == 0x01 {   // FRAME_TYPE_IDR
             if let rebuilt = makeFormatDescription() {
@@ -547,7 +562,7 @@ public final class MoonlightStreamSession: @unchecked Sendable {
             first[kCMSampleAttachmentKey_DisplayImmediately] = true
         }
         displayLayer.enqueue(sampleBuffer)
-        if unit.frameType == 0x01 { displayLayer.isHidden = false }
+        displayLayer.isHidden = false
         submittedFrames += 1
         submittedBytes += sampleData.count
         if submittedFrames == 1 || submittedFrames % 300 == 0 {

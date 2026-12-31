@@ -86,14 +86,13 @@ public struct MoonlightHTTPClient: Sendable {
             URLQueryItem(name: "mode",
                          value: "\(configuration.width)x\(configuration.height)x\(fps)"),
             URLQueryItem(name: "additionalStates", value: "1"),
-            URLQueryItem(name: "sops", value: "0"),
+            URLQueryItem(name: "sops", value: configuration.optimizeGameSettings ? "1" : "0"),
             URLQueryItem(name: "rikey", value: riKeyHex),
             URLQueryItem(name: "rikeyid", value: String(riKeyId)),
             URLQueryItem(name: "localAudioPlayMode",
                          value: configuration.playAudioOnPC ? "1" : "0"),
-            // SURROUNDAUDIOINFO_FROM_AUDIO_CONFIGURATION(stereo):
-            // (channelMask 0x3 << 16) | channelCount 2.
-            URLQueryItem(name: "surroundAudioInfo", value: "196610"),
+            URLQueryItem(name: "surroundAudioInfo",
+                         value: String(configuration.audioConfiguration.surroundAudioInfo)),
         ]
         #if os(iOS) || os(tvOS)
         if let extra = LiGetLaunchUrlQueryParameters() {
@@ -356,7 +355,7 @@ public final class LimelightTransport: MoonlightTransport, @unchecked Sendable {
         // resume state), so the Mac launcher never saw the session end and
         // stayed full screen. /cancel is Moonlight's quit; the host then
         // reports FREE/currentgame=0 and the launcher leaves full screen.
-        guard oldSession != nil, let host = oldAttempt?.host,
+        guard oldSession != nil, oldAttempt?.configuration.quitAppOnDisconnect != false, let host = oldAttempt?.host,
               let record = store.loadRecord(address: host.address) else { return }
         let quitExecutor = PairingHTTPExecutor(
             hostAddress: host.address, httpsPort: record.httpsPort,
@@ -379,6 +378,10 @@ public final class LimelightTransport: MoonlightTransport, @unchecked Sendable {
 
     public var streamDisplayLayer: CALayer? {
         lock.withLock { streamSession?.displayLayer }
+    }
+
+    public var streamStatsText: String {
+        lock.withLock { streamSession }?.statsText ?? ""
     }
 
     public func sendController(_ state: StreamingControllerState) {
