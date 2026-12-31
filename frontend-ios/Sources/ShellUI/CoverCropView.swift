@@ -1,6 +1,6 @@
 import CoreGraphics
 import SwiftUI
-#if canImport(PhotosUI)
+#if os(iOS) || os(macOS)
 import PhotosUI
 #endif
 
@@ -41,7 +41,7 @@ public struct CoverCropView: View {
     @State private var exporting = false
     @State private var loadError = false
     @State private var decodeGeneration: UInt64 = 0
-    #if canImport(PhotosUI)
+    #if os(iOS) || os(macOS)
     @State private var repickPresented = false
     @State private var repickItem: PhotosPickerItem?
     #endif
@@ -78,7 +78,7 @@ public struct CoverCropView: View {
         }
         .foregroundStyle(.white)
         .preferredColorScheme(.dark)
-        #if canImport(PhotosUI)
+        #if os(iOS) || os(macOS)
         .photosPicker(isPresented: $repickPresented, selection: $repickItem, matching: .images, photoLibrary: .shared())
         .onChange(of: repickItem) { _, item in
             guard let item else { return }
@@ -152,6 +152,8 @@ public struct CoverCropView: View {
             .frame(width: canvasSize.width, height: canvasSize.height)
             .clipped()
             .contentShape(Rectangle())
+            #if !os(tvOS)
+            // DragGesture is unavailable in tvOS (no touch surface to drag on).
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .updating($dragGestureActive) { _, state, _ in
@@ -170,6 +172,7 @@ public struct CoverCropView: View {
                         }
                     }
             )
+            #endif
 #if !os(tvOS)
             // MagnifyGesture is unavailable in tvOS (no pinch surface).
             .simultaneousGesture(
@@ -247,7 +250,7 @@ public struct CoverCropView: View {
 
             Spacer(minLength: compactHeight ? 6 : 8)
 
-            #if canImport(PhotosUI)
+            #if os(iOS) || os(macOS)
             if allowsPhotoRepick {
                 Button {
                     if !ignoresPress() { repickPresented = true }
@@ -351,7 +354,7 @@ public struct CoverCropView: View {
         }
     }
 
-    #if canImport(PhotosUI)
+    #if os(iOS) || os(macOS)
     private func loadReplacement(_ item: PhotosPickerItem) {
         decodeGeneration &+= 1
         let generation = decodeGeneration

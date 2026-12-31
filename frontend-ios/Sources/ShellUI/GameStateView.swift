@@ -66,9 +66,9 @@ public struct StateHelpView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(ShellStrings.text("Details")).shellText(11.5, .semibold).foregroundStyle(.white.opacity(0.62))
                     Text(verbatim: ShellStrings.text("Title ID \(game.id)")).font(.system(size: 12, design: .monospaced)).foregroundStyle(.white.opacity(0.62))
-                        .textSelection(.enabled).accessibilityIdentifier("help.titleid")
+                        .shellTextSelectionEnabled().accessibilityIdentifier("help.titleid")
                     Text(verbatim: technical).font(.system(size: 12, design: .monospaced)).foregroundStyle(.white.opacity(0.62))
-                        .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                        .shellTextSelectionEnabled().fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("help.details")
                 }
             }

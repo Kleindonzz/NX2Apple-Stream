@@ -169,7 +169,7 @@ public struct ControllersView: View {
                         hint(ButtonGlyph(role: .shellSettings), ShellStrings.text("Settings"))
                     }
                     .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
+                    .shellListRowSeparatorHidden()
                 } header: {
                     Text(ShellStrings.text("On a controller"))
                 }
@@ -182,7 +182,7 @@ public struct ControllersView: View {
                              ShellStrings.text("Hold Home for 2 seconds to quit (requires Home button override)"))
                     }
                     .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
+                    .shellListRowSeparatorHidden()
                     if canOpenHomeButtonSettings {
                         Button(action: onOpenHomeButtonSettings) {
                             actionLabel(ShellStrings.text("Open Game Controller Settings"),
@@ -199,7 +199,7 @@ public struct ControllersView: View {
                 }
             }
             .formStyle(.grouped)
-            .scrollContentBackground(.hidden)
+            .shellScrollContentBackgroundHidden()
             .background(ShellPalette.background)
             .onChange(of: focus.id) { _, id in
                 guard focus.visible, let id, id.hasPrefix("ctl.") else { return }

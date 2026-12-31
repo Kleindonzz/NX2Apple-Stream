@@ -374,7 +374,7 @@ public struct StreamingView: View {
             } else {
                 Text(core.runtimeLog)
                     .font(.system(.caption, design: .monospaced))
-                    .textSelection(.enabled)
+                    .shellTextSelectionEnabled()
             }
             HStack {
                 Button(ShellStrings.text("Refresh log")) { core.refreshLog() }

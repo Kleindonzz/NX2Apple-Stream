@@ -303,6 +303,8 @@ public struct CheatsSheetView: View {
 
                 if snapshot.hasCurrentFile && (snapshot.exportFileURL != nil || actions.onDeleteCheatFile != nil || actions.onDeleteCheatFileAsync != nil) {
                     HStack(spacing: 10) {
+                        #if !os(tvOS)
+                        // ShareLink is unavailable in tvOS.
                         if let exportURL = snapshot.exportFileURL {
                             ShareLink(item: exportURL) {
                                 HStack(spacing: 6) {
@@ -314,6 +316,7 @@ public struct CheatsSheetView: View {
                             .buttonStyle(ShellButtonStyle(fills: true))
                             .accessibilityIdentifier("cheats.share")
                         }
+                        #endif
 
                         if actions.onDeleteCheatFile != nil || actions.onDeleteCheatFileAsync != nil {
                             let canDelete = !deleting && !fetching && !importing
@@ -435,6 +438,7 @@ public struct CheatsSheetView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("cheats.triageNeedsBakeText")
 
+                #if !os(tvOS)
                 if let exportURL = snapshot.exportFileURL {
                     ShareLink(item: exportURL) {
                         HStack(spacing: 8) {
@@ -446,6 +450,7 @@ public struct CheatsSheetView: View {
                     .buttonStyle(ShellButtonStyle(fills: true))
                     .accessibilityIdentifier("cheats.shareForBake")
                 }
+                #endif
             } else if unsafeCount > 0 {
                 Text(ShellStrings.text("\(unsafeCount) cheats were blocked by static safety checks and stay disabled on iPhone."))
                     .shellType(ShellType.note)

@@ -380,7 +380,10 @@ extension LibraryView {
             }
         }
         .navigationTitle(menuTitle)
+        #if !os(tvOS)
+        // navigationSubtitle is unavailable in tvOS.
         .navigationSubtitle(tabletopSettings ? ShellStrings.text("Game settings").uppercased() : "")
+        #endif
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif

@@ -152,7 +152,7 @@ public struct GameDetailView: View {
     }
     @ViewBuilder private var contents: some View {
         if showsHeader || showsPrimaryAction {
-            header.listRowBackground(Color.clear).listRowSeparator(.hidden)
+            header.listRowBackground(Color.clear).shellListRowSeparatorHidden()
         }
         if openCheats != nil || actions.supportsCheats {
             group(ShellStrings.text("Cheats")) {

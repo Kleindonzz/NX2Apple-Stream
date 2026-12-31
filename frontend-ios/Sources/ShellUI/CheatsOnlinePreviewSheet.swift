@@ -296,7 +296,7 @@ public struct CheatsOnlinePreviewSheet: View {
                     Text(verbatim: codeText)
                         .font(.system(size: 12, weight: .regular, design: .monospaced))
                         .foregroundStyle(.white.opacity(0.86))
-                        .textSelection(.enabled)
+                        .shellTextSelectionEnabled()
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .accessibilityIdentifier("cheats.preview.entryCode.\(entry.id)")
                 }
@@ -362,7 +362,7 @@ public struct CheatsOnlinePreviewSheet: View {
                 Text(verbatim: preview.onlineText)
                     .font(.system(size: 12.5, weight: .regular, design: .monospaced))
                     .foregroundStyle(.white.opacity(0.9))
-                    .textSelection(.enabled)
+                    .shellTextSelectionEnabled()
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityIdentifier("cheats.preview.rawText")
             }

@@ -1,5 +1,5 @@
 import SwiftUI
-#if canImport(PhotosUI)
+#if os(iOS) || os(macOS)
 import PhotosUI
 #endif
 
@@ -252,7 +252,7 @@ extension LibraryView {
         focus.id = returnFocus
         focusRefresh &+= 1
     }
-    #if canImport(PhotosUI)
+    #if os(iOS) || os(macOS)
     func handlePickedCoverPhoto(_ item: PhotosPickerItem) {
         guard let gameID = coverPickerGameID else { return }
         let generation = coverPickerGeneration

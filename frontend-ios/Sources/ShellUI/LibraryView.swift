@@ -1,5 +1,5 @@
 import SwiftUI
-#if canImport(PhotosUI)
+#if os(iOS) || os(macOS)
 import PhotosUI
 #endif
 
@@ -91,7 +91,7 @@ public struct LibraryView: View {
     @State var coverPickerGeneration: UInt64 = 0
     @State var coverCropSession: CoverCropSession?
     @State var coverCropInSheetSession: CoverCropSession?
-    #if canImport(PhotosUI)
+    #if os(iOS) || os(macOS)
     @State var selectedCoverPhotoItem: PhotosPickerItem?
     #endif
     /// The game whose Delete question is open, and whether its saves go too.
@@ -254,7 +254,7 @@ public struct LibraryView: View {
                         if let touchLayout { editorPage(touchLayout) }
                     }
                     #endif
-                    #if canImport(PhotosUI)
+                    #if os(iOS) || os(macOS)
                     .photosPicker(isPresented: $coverPickerInSheetPresented, selection: $selectedCoverPhotoItem, matching: .images, photoLibrary: .shared())
                     #endif
                     #if os(iOS)
@@ -301,7 +301,7 @@ public struct LibraryView: View {
                 targets.libraryValues = all.filter { $0.frame.width > 1 }
             }
             .onGeometryChange(for: Axis?.self) { geometry in
-                if #available(iOS 27.1, macOS 27.1, *) {
+                if #available(iOS 27.1, macOS 27.1, tvOS 27.1, *) {
                     return ShellLayout.divisionAxis(geometry.reservedRegions(kind: .division).first?.frame, in: geometry.size)
                 }
                 return nil
@@ -342,7 +342,7 @@ public struct LibraryView: View {
         .environment(\.shellOpenCheats, actions.supportsCheats ? { game in openCheats(game.id) } : nil)
         .environment(\.shellAskChangeCover, actions.supportsCustomCover ? { game in openCoverPicker(game.id) } : nil)
         .environment(\.shellAskDelete, { game in openDelete(game.id) })
-        #if canImport(PhotosUI)
+        #if os(iOS) || os(macOS)
         .photosPicker(isPresented: $coverPickerPresented, selection: $selectedCoverPhotoItem, matching: .images, photoLibrary: .shared())
         .onChange(of: selectedCoverPhotoItem) { _, item in
             guard let item else { return }
@@ -526,7 +526,7 @@ public struct LibraryView: View {
                             PaneBanner(game: selected.game, width: width)
                                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { settingsHeroHeight = $0 }
                                 .listRowBackground(Color.clear)
-                                .listRowSeparator(.hidden)
+                                .shellListRowSeparatorHidden()
                         }
                         .id("set.top")
                     }
@@ -537,7 +537,7 @@ public struct LibraryView: View {
                 }
                 .formStyle(.grouped)
                 .contentMargins(.top, 0, for: .scrollContent)
-                .scrollContentBackground(.hidden)
+                .shellScrollContentBackgroundHidden()
                 .onScrollGeometryChange(for: Bool.self) {
                     settingsHeroHeight == 0 || $0.contentOffset.y + $0.contentInsets.top < settingsHeroHeight
                 } action: { _, visible in settingsHeroVisible = visible }
@@ -643,7 +643,9 @@ public struct LibraryView: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("library.position")
             }
+            #if !os(tvOS)
             .sharedBackgroundVisibility(.hidden)
+            #endif
         }
 
         // Streaming sits at the very top, immediately left of the players picker.
@@ -651,7 +653,9 @@ public struct LibraryView: View {
             toolbarButton(ShellStrings.text("Streaming"), "tv.and.mediabox", "streaming.open", "lib.streaming") { streamingOpen = true }
                 .disabled(menuPresented).accessibilityHidden(menuPresented)
         }
+        #if !os(tvOS)
         ToolbarSpacer(.fixed, placement: .primaryAction)
+        #endif
 
         if !games.isEmpty || players.count > 1 {
             ToolbarItem(placement: .primaryAction) {
@@ -688,7 +692,9 @@ public struct LibraryView: View {
                 .modifier(ToolbarFocusRegistration(targets: targets, target: "lib.players", action: openPlayers))
                 .disabled(menuPresented).accessibilityHidden(menuPresented)
             }
-            ToolbarSpacer(.fixed, placement: .primaryAction)
+            #if !os(tvOS)
+        ToolbarSpacer(.fixed, placement: .primaryAction)
+        #endif
         }
 
         if let item = libraryActions.first(where: { $0.id == "activityLog.open" }) {
@@ -696,18 +702,24 @@ public struct LibraryView: View {
                 toolbarButton(ShellStrings.text(item.title), item.symbol, item.id, item.target, item.action)
                     .disabled(menuPresented).accessibilityHidden(menuPresented)
             }
-            ToolbarSpacer(.fixed, placement: .primaryAction)
+            #if !os(tvOS)
+        ToolbarSpacer(.fixed, placement: .primaryAction)
+        #endif
         }
         if let item = libraryActions.first(where: { $0.id == "library.viewMode" }) {
             ToolbarItem(placement: .primaryAction) {
                 toolbarButton(ShellStrings.text(item.title), item.symbol, item.id, item.target, item.action)
                     .disabled(menuPresented).accessibilityHidden(menuPresented)
             }
-            ToolbarSpacer(.fixed, placement: .primaryAction)
+            #if !os(tvOS)
+        ToolbarSpacer(.fixed, placement: .primaryAction)
+        #endif
         }
         if let item = libraryActions.first(where: { $0.id == "controllers.open" }) {
             controllerItem(item)
-            ToolbarSpacer(.fixed, placement: .primaryAction)
+            #if !os(tvOS)
+        ToolbarSpacer(.fixed, placement: .primaryAction)
+        #endif
         }
         if let item = libraryActions.first(where: { $0.id == "shellSettings.open" }) {
             ToolbarItem(placement: .primaryAction) {
@@ -720,7 +732,9 @@ public struct LibraryView: View {
     func controllerItem(_ item: ToolbarAction) -> some ToolbarContent {
         ToolbarItem(placement: .primaryAction) {
             toolbarButton(ShellStrings.text(item.title), item.symbol, item.id, item.target, item.action)
+                #if !os(tvOS)
                 .badge(controllers.isEmpty ? nil : Text(controllers.count, format: .number))
+                #endif
                 .disabled(menuPresented).accessibilityHidden(menuPresented)
         }
     }

@@ -92,7 +92,7 @@ struct PortraitLibrary: View, Equatable {
         GlassEffectContainer(spacing: 12) {
             ScrollViewReader { proxy in
                 Group {
-                    if #available(iOS 27.1, macOS 27.1, *), tabletop {
+                    if #available(iOS 27.1, macOS 27.1, tvOS 27.1, *), tabletop {
                         ArrangementView {
                             VStack(spacing: 0) {
                                 tabletopHero
@@ -121,7 +121,7 @@ struct PortraitLibrary: View, Equatable {
                 }
                 .ignoresSafeArea(edges: tabletop ? [.bottom] : wide ? [.top, .bottom] : [.top, .leading, .trailing])
                 .onGeometryChange(for: Bool.self) { geometry in
-                    if #available(iOS 27.1, macOS 27.1, *) {
+                    if #available(iOS 27.1, macOS 27.1, tvOS 27.1, *) {
                         return ShellLayout.divisionAxis(geometry.reservedRegions(kind: .division).first?.frame, in: geometry.size) == .horizontal
                     }
                     return false

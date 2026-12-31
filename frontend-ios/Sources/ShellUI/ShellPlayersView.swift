@@ -87,7 +87,7 @@ struct ShellPlayersView: View {
                 }
             }
             .formStyle(.grouped)
-            .scrollContentBackground(.hidden)
+            .shellScrollContentBackgroundHidden()
             .background(ShellPalette.background)
             .accessibilityIdentifier("players.page")
             .onChange(of: focus.id) { _, id in

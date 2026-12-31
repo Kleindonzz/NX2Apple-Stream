@@ -348,7 +348,7 @@ struct ShellSettingsView: View {
             }
             .formStyle(.grouped)
             .labelStyle(SettingsRowLabelStyle())
-            .scrollContentBackground(.hidden)
+            .shellScrollContentBackgroundHidden()
             .background(ShellPalette.background)
             .onChange(of: focus.id) { _, id in
                 guard let id, id.hasPrefix("shs.") else { return }
@@ -480,7 +480,7 @@ struct ShellSettingsView: View {
                 }
             }
             .formStyle(.grouped)
-            .scrollContentBackground(.hidden)
+            .shellScrollContentBackgroundHidden()
             .background(ShellPalette.background)
             .navigationTitle(Text(verbatim: ShellStrings.text("Enter certificate password")))
             #if os(iOS)
