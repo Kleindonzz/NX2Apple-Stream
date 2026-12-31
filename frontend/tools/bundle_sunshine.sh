@@ -12,6 +12,14 @@
 # signature is what macOS ties the screen-recording and local-network permissions to, and the outer
 # app's codesign --deep does not reach code in Resources, so the official signature survives.
 # Raising the pin: change the version and sha256 below, run this, then check_bundle.sh.
+#
+# The downloaded dmg and license are kept in a persistent cache
+# (~/Library/Caches/NX2Apple/sunshine, override with $NX2APPLE_SUNSHINE_CACHE), not in the
+# temporary work folder: local packaging used to re-download the whole dmg on every build because
+# the work folder is deleted afterwards. A cached dmg whose sha256 still matches the pin is reused
+# as-is; when the pin moves to a new version (or the cached file is damaged) the new dmg is
+# downloaded, verified, and only then overwrites the cached one, so a failed download never
+# destroys the copy that was there.
 set -euo pipefail
 
 SUNSHINE_VERSION=v2026.914.233613
@@ -21,24 +29,41 @@ SUNSHINE_LICENSE_URL=https://raw.githubusercontent.com/LizardByte/Sunshine/$SUNS
 
 RES=${1:?usage: bundle_sunshine.sh <Resources folder> [work folder]}
 WORK=${2:-$(mktemp -d -t bundle-sunshine)}
-mkdir -p "$RES" "$WORK"
-RES=$(cd "$RES" && pwd); WORK=$(cd "$WORK" && pwd)
+CACHE=${NX2APPLE_SUNSHINE_CACHE:-$HOME/Library/Caches/NX2Apple/sunshine}
+mkdir -p "$RES" "$WORK" "$CACHE"
+RES=$(cd "$RES" && pwd); WORK=$(cd "$WORK" && pwd); CACHE=$(cd "$CACHE" && pwd)
 
-DMG="$WORK/Sunshine-macOS-arm64.dmg"
-if [ ! -f "$DMG" ]; then
-    rm -f "$DMG.part"
-    if command -v gh >/dev/null 2>&1; then
-        gh release download "$SUNSHINE_VERSION" -R LizardByte/Sunshine -p Sunshine-macOS-arm64.dmg -O "$DMG.part" --clobber >&2 \
-            || curl -fsSL --retry 5 --retry-delay 10 --retry-all-errors -o "$DMG.part" "$SUNSHINE_URL" \
-            || { rm -f "$DMG.part"; exit 1; }
+DMG="$CACHE/Sunshine-macOS-arm64.dmg"
+LICENSE="$CACHE/Sunshine-LICENSE.txt"
+STAMP="$CACHE/Sunshine.version"
+
+sha_of() { shasum -a 256 "$1" | cut -c1-64; }
+
+if [ -f "$DMG" ] && [ "$(sha_of "$DMG")" = "$SUNSHINE_SHA256" ]; then
+    echo "Sunshine $SUNSHINE_VERSION dmg: reusing cached $DMG"
+else
+    if [ -f "$DMG" ]; then
+        echo "Sunshine dmg cache is not $SUNSHINE_VERSION (pinned sha256 differs), downloading the new one over it"
     else
-        curl -fsSL --retry 5 --retry-delay 10 --retry-all-errors -o "$DMG.part" "$SUNSHINE_URL" \
-            || { rm -f "$DMG.part"; exit 1; }
+        echo "Sunshine $SUNSHINE_VERSION dmg: downloading to cache $DMG"
     fi
-    mv "$DMG.part" "$DMG"
+    PART="$DMG.part.$$"
+    rm -f "$PART"
+    if command -v gh >/dev/null 2>&1; then
+        gh release download "$SUNSHINE_VERSION" -R LizardByte/Sunshine -p Sunshine-macOS-arm64.dmg -O "$PART" --clobber >&2 \
+            || curl -fsSL --retry 5 --retry-delay 10 --retry-all-errors -o "$PART" "$SUNSHINE_URL" \
+            || { rm -f "$PART"; exit 1; }
+    else
+        curl -fsSL --retry 5 --retry-delay 10 --retry-all-errors -o "$PART" "$SUNSHINE_URL" \
+            || { rm -f "$PART"; exit 1; }
+    fi
+    got=$(sha_of "$PART")
+    [ "$got" = "$SUNSHINE_SHA256" ] \
+        || { echo "[RED] Sunshine dmg: sha256 $got, pinned $SUNSHINE_SHA256" >&2; rm -f "$PART"; exit 1; }
+    mv -f "$PART" "$DMG"
+    # The license belongs to the version: a new dmg invalidates the cached one.
+    rm -f "$LICENSE" "$STAMP"
 fi
-got=$(shasum -a 256 "$DMG" | cut -c1-64)
-[ "$got" = "$SUNSHINE_SHA256" ] || { echo "[RED] Sunshine dmg: sha256 $got, pinned $SUNSHINE_SHA256" >&2; rm -f "$DMG"; exit 1; }
 
 MNT="$WORK/mnt"
 rm -rf "$MNT"; mkdir -p "$MNT"
@@ -50,9 +75,20 @@ ditto "$MNT/Sunshine.app" "$RES/Sunshine.app"
 hdiutil detach "$MNT" >/dev/null
 trap - EXIT
 
-curl -fsSL --retry 5 --retry-delay 10 --retry-all-errors -o "$RES/Sunshine-LICENSE.txt" "$SUNSHINE_LICENSE_URL"
-grep -q 'GNU GENERAL PUBLIC LICENSE' "$RES/Sunshine-LICENSE.txt" \
-    || { echo "[RED] Sunshine license download is not the GPL text" >&2; exit 1; }
+if [ -f "$LICENSE" ] && [ -f "$STAMP" ] && [ "$(cat "$STAMP")" = "$SUNSHINE_VERSION" ] \
+    && grep -q 'GNU GENERAL PUBLIC LICENSE' "$LICENSE"; then
+    echo "Sunshine $SUNSHINE_VERSION license: reusing cached $LICENSE"
+else
+    PART="$LICENSE.part.$$"
+    rm -f "$PART"
+    curl -fsSL --retry 5 --retry-delay 10 --retry-all-errors -o "$PART" "$SUNSHINE_LICENSE_URL" \
+        || { rm -f "$PART"; exit 1; }
+    grep -q 'GNU GENERAL PUBLIC LICENSE' "$PART" \
+        || { echo "[RED] Sunshine license download is not the GPL text" >&2; rm -f "$PART"; exit 1; }
+    mv -f "$PART" "$LICENSE"
+    printf '%s\n' "$SUNSHINE_VERSION" > "$STAMP"
+fi
+cp "$LICENSE" "$RES/Sunshine-LICENSE.txt"
 
 codesign -v "$RES/Sunshine.app" || { echo "[RED] bundled Sunshine.app signature does not verify" >&2; exit 1; }
 echo "Sunshine $SUNSHINE_VERSION bundled into $RES/Sunshine.app"

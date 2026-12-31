@@ -14,7 +14,9 @@
 # The bundle carries everything the workflow bundle carries: the launcher
 # executable, the compiled AppIcon, the bundled build tools and Python
 # (cached under ~/Library/Caches/NX2Apple, rebuilt when their inputs
-# change), nxkit, the bundled Sunshine.app (via tools/nxbuild.py fetch),
+# change), nxkit, the bundled Sunshine.app (via tools/nxbuild.py fetch;
+# its dmg and license are cached under ~/Library/Caches/NX2Apple/sunshine
+# and only re-downloaded when the pinned Sunshine version changes),
 # the engine tree, the frontend-ios shell package and the l10n files.
 # The app is signed with a fixed local identity (tools/sign_dev_app.sh:
 # $NX2APPLE_SIGN_IDENTITY, else the first Apple Development certificate),
