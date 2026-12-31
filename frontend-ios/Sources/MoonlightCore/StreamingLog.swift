@@ -6,25 +6,34 @@ import Foundation
 /// and credentials are never recorded. Capped ring buffer, thread-safe
 /// (transport callbacks arrive off the main actor).
 public enum StreamingLog {
-    private static let lock = NSLock()
-    private static var lines: [String] = []
+    /// Lock-guarded storage. `@unchecked Sendable` is sound here: every
+    /// access to `lines` happens under `lock`, so the shared mutable state
+    /// the compiler flagged (`static var lines`) is never touched unsafely.
+    private final class Storage: @unchecked Sendable {
+        let lock = NSLock()
+        var lines: [String] = []
+    }
+
+    private static let storage = Storage()
     private static let capacity = 300
 
     public static func record(_ message: String) {
         let stamp = DateFormatter.localizedString(from: Date(), dateStyle: .none, timeStyle: .medium)
         let line = "[\(stamp)] \(message)"
-        lock.withLock {
-            lines.append(line)
-            if lines.count > capacity { lines.removeFirst(lines.count - capacity) }
+        storage.lock.withLock {
+            storage.lines.append(line)
+            if storage.lines.count > capacity {
+                storage.lines.removeFirst(storage.lines.count - capacity)
+            }
         }
         NSLog("[NX2Apple streaming] %@", message)
     }
 
     public static func snapshot() -> String {
-        lock.withLock { lines.joined(separator: "\n") }
+        storage.lock.withLock { storage.lines.joined(separator: "\n") }
     }
 
     public static func clear() {
-        lock.withLock { lines.removeAll() }
+        storage.lock.withLock { storage.lines.removeAll() }
     }
 }
