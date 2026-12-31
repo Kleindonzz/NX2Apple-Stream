@@ -587,8 +587,8 @@ import NXCore
         appleTVStatus = nil
         // The page's selection wins; only fall back to the first device when none was picked.
         let deviceID = selectedDeviceID ?? appleTVs.first?.id
-        Task.detached {
-            let status = Self.performAppleTVBuildInstall(deviceID: deviceID, team: self.signingTeam)
+        Task.detached { [team = signingTeam] in // capture on main actor, detached must not read it
+            let status = Self.performAppleTVBuildInstall(deviceID: deviceID, team: team)
             await MainActor.run {
                 self.appleTVStatus = status
                 self.busy = false
