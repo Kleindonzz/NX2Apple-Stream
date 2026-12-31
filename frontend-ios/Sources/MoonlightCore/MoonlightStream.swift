@@ -48,6 +48,8 @@ public final class MoonlightStreamSession: @unchecked Sendable {
     private var firstPresentationTimeUs: UInt64?
     private var opusChannels: Int32 = 2
     private var opusSamplesPerFrame: Int32 = 240
+    private var audioFramesDecoded = 0
+    private var audioDecodeFailures = 0
     private var displayLink: CADisplayLink?
     private var displayLinkTarget: DisplayLinkTarget?
     private var attachedSuperlayer: CALayer?
@@ -628,6 +630,8 @@ public final class MoonlightStreamSession: @unchecked Sendable {
 
     private func audioInit(opusConfig: UnsafePointer<OPUS_MULTISTREAM_CONFIGURATION>) -> Int32 {
         let config = opusConfig.pointee
+        audioFramesDecoded = 0
+        audioDecodeFailures = 0
         opusChannels = config.channelCount
         opusSamplesPerFrame = config.samplesPerFrame
         var mapping = config.mapping
@@ -670,6 +674,7 @@ public final class MoonlightStreamSession: @unchecked Sendable {
     }
 
     private func audioStop() {
+        StreamingLog.record("audio stop frames=\(audioFramesDecoded) failures=\(audioDecodeFailures)")
         audioPlayer?.stop()
         audioEngine?.stop()
     }
@@ -693,9 +698,19 @@ public final class MoonlightStreamSession: @unchecked Sendable {
         let decoded = opus_multistream_decode(
             opusDecoder, UnsafeRawPointer(data).assumingMemoryBound(to: UInt8.self),
             length, channelData[0], opusSamplesPerFrame, 0)
-        guard decoded > 0 else { return }
+        guard decoded > 0 else {
+            audioDecodeFailures += 1
+            if audioDecodeFailures == 1 || audioDecodeFailures % 500 == 0 {
+                StreamingLog.record("audio decode failed result=\(decoded) failures=\(audioDecodeFailures) bytes=\(length)")
+            }
+            return
+        }
         buffer.frameLength = AVAudioFrameCount(decoded)
         audioPlayer.scheduleBuffer(buffer, completionHandler: nil)
+        audioFramesDecoded += 1
+        if audioFramesDecoded == 1 || audioFramesDecoded % 500 == 0 {
+            StreamingLog.record("audio frame \(audioFramesDecoded) decoded=\(decoded) channels=\(opusChannels) bytes=\(length) failures=\(audioDecodeFailures)")
+        }
     }
     #endif
 

@@ -8641,6 +8641,22 @@
         }
       }
     },
+    "Clear log": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear log"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清空日志"
+          }
+        }
+      }
+    },
     "Close": {
       "localizations": {
         "de": {
@@ -9789,6 +9805,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "拷贝启动链接"
+          }
+        }
+      }
+    },
+    "Copy log": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy log"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制日志"
           }
         }
       }
@@ -26817,6 +26849,22 @@
         }
       }
     },
+    "No log yet. Start discovery or pairing and the stages will appear here.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No log yet. Start discovery or pairing and the stages will appear here."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂无日志。开始发现或配对后，各阶段记录会出现在这里。"
+          }
+        }
+      }
+    },
     "No matching cheats exist in the online database for this build.": {
       "localizations": {
         "de": {
@@ -32065,6 +32113,22 @@
         }
       }
     },
+    "Refresh log": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh log"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刷新日志"
+          }
+        }
+      }
+    },
     "Refresh this app on your computer or signing tool soon. Your saves and game data stay safe.": {
       "localizations": {
         "de": {
@@ -35325,6 +35389,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "游戏中运行金手指"
+          }
+        }
+      }
+    },
+    "Runtime log": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime log"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运行日志"
           }
         }
       }

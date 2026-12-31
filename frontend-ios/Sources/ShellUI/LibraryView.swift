@@ -71,6 +71,7 @@ public struct LibraryView: View {
     @State var controllersOpen: Bool
     @State var playersOpen: Bool = false
     @State var streamingOpen: Bool = false
+    @State var runtimeLogOpen: Bool = false
     /// The game whose How to fix or How to update explanation is open.
     @State var helpGameID: String?
     /// The game whose save-backup restore confirmation is open, and its backup timestamp label.
@@ -245,6 +246,7 @@ public struct LibraryView: View {
             #else
             .sheet(isPresented: $streamingOpen) { StreamingView() }
             #endif
+            .sheet(isPresented: $runtimeLogOpen) { StreamingRuntimeLogView() }
             .sheet(isPresented: Binding(get: { menuPresented }, set: { if !$0 { dismissMenus() } }), onDismiss: runPendingMenuAction) {
                 menuSheet
                     #if os(iOS)
@@ -647,6 +649,17 @@ public struct LibraryView: View {
             .sharedBackgroundVisibility(.hidden)
             #endif
         }
+
+        // Full runtime log (streaming/controller/audio/video) sits at the
+        // very top, immediately left of the streaming button, so it is
+        // reachable without opening the streaming page first.
+        ToolbarItem(placement: .primaryAction) {
+            toolbarButton(ShellStrings.text("Runtime log"), "doc.text.magnifyingglass", "runtimeLog.open", "lib.runtimeLog") { runtimeLogOpen = true }
+                .disabled(menuPresented).accessibilityHidden(menuPresented)
+        }
+        #if !os(tvOS)
+        ToolbarSpacer(.fixed, placement: .primaryAction)
+        #endif
 
         // Streaming sits at the very top, immediately left of the players picker.
         ToolbarItem(placement: .primaryAction) {

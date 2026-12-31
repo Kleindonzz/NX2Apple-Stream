@@ -817,3 +817,65 @@ private struct StreamVideoView: NSViewRepresentable {
     func updateNSView(_ nsView: NSView, context: Context) {}
 }
 #endif
+
+
+/// Full runtime log page, reachable from the library top toolbar (left of
+/// the streaming button) without opening the streaming page: the persisted
+/// log file tail (previous sessions included) covering streaming,
+/// controller, audio and video records, with its path, selectable text,
+/// copy/refresh/clear, opening scrolled to the newest line.
+public struct StreamingRuntimeLogView: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var logText = ""
+
+    public init() {}
+
+    public var body: some View {
+        NavigationStack {
+            ScrollViewReader { proxy in
+                List {
+                    Section(ShellStrings.text("Runtime log")) {
+                        if logText.isEmpty {
+                            Text(ShellStrings.text("No log yet. Start discovery or pairing and the stages will appear here."))
+                                .foregroundStyle(.secondary)
+                        } else {
+                            Text(logText)
+                                .font(.system(.caption, design: .monospaced))
+                                .shellTextSelectionEnabled()
+                                .id("runtimeLog.bottom")
+                        }
+                        HStack {
+                            Button(ShellStrings.text("Refresh log")) { refresh() }
+                            #if os(iOS)
+                            Button(ShellStrings.text("Copy log")) {
+                                UIPasteboard.general.string = logText
+                            }
+                            #endif
+                            Spacer()
+                            Button(ShellStrings.text("Clear log"), role: .destructive) {
+                                StreamingLog.clear()
+                                logText = ""
+                            }
+                        }
+                    }
+                }
+                .navigationTitle(ShellStrings.text("Runtime log"))
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(ShellStrings.text("Close")) { dismiss() }
+                    }
+                }
+                .onAppear {
+                    refresh()
+                    proxy.scrollTo("runtimeLog.bottom", anchor: .bottom)
+                }
+            }
+        }
+    }
+
+    private func refresh() {
+        let tail = StreamingLog.fileTail()
+        logText = tail.isEmpty ? StreamingLog.snapshot()
+            : "log file: \(StreamingLog.filePath ?? "unavailable")\n" + tail
+    }
+}
