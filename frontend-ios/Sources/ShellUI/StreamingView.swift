@@ -573,11 +573,69 @@ public struct StreamingView: View {
     /// Poll the first extended gamepad at ~60 Hz while streaming and map
     /// it to LiSendMultiControllerEvent state. Direct-to-Mac controllers
     /// keep working untouched; this is the phone/TV return path.
+    ///
+    /// Controller diagnostics go to the same runtime log as discovery and
+    /// video: selection/disconnection, button edges, analog activity and
+    /// a five-second summary. Individual 60 Hz polls are not logged, so
+    /// holding a stick cannot flush the useful connection history.
     private func pollGamepad() async {
         guard phase == .inLibrary else { return }
+        StreamingLog.record("controller polling started")
+        var selectedID: ObjectIdentifier?
+        var selectedName = ""
+        var previousState: StreamingControllerState?
+        var lastAnalogState: StreamingControllerState?
+        var analogActive = false
+        var sentCount = 0
+        var lastSummary = Date()
+        var lastAnalogLog = Date.distantPast
+        var loggedNoController = false
+        var loggedUnsupportedSignature = ""
+
+        func controllerDescription(_ controller: GCController) -> String {
+            let name = controller.vendorName ?? controller.productCategory
+            let battery: String
+            if let deviceBattery = controller.battery,
+               deviceBattery.batteryState != .unknown {
+                let percent = Int((deviceBattery.batteryLevel * 100).rounded())
+                battery = "\(percent)% charging=\(deviceBattery.batteryState == .charging)"
+            } else {
+                battery = "unknown"
+            }
+            return "name=\(name) category=\(controller.productCategory) "
+                + "attached=\(controller.isAttachedToDevice) "
+                + "playerIndex=\(controller.playerIndex.rawValue) battery=\(battery)"
+        }
+
         while !Task.isCancelled, phase == .inLibrary {
-            if let pad = GCController.controllers()
-                .compactMap(\.extendedGamepad).first {
+            let controllers = GCController.controllers()
+            let selectedIndex = controllers.firstIndex { $0.extendedGamepad != nil }
+
+            if let selectedIndex,
+               let pad = controllers[selectedIndex].extendedGamepad {
+                let controller = controllers[selectedIndex]
+                let id = ObjectIdentifier(controller)
+                if selectedID != id {
+                    if let previousID = selectedID {
+                        StreamingLog.record(
+                            "controller selection changed from \(selectedName) "
+                            + "id=\(String(UInt(bitPattern: previousID.hashValue), radix: 16))")
+                    }
+                    selectedID = id
+                    selectedName = controller.vendorName ?? controller.productCategory
+                    previousState = nil
+                    lastAnalogState = nil
+                    analogActive = false
+                    sentCount = 0
+                    lastSummary = Date()
+                    lastAnalogLog = .distantPast
+                    StreamingLog.record(
+                        "controller detected \(controllerDescription(controller)) "
+                        + "extended=true selectedIndex=\(selectedIndex) controllers=\(controllers.count)")
+                }
+                loggedNoController = false
+                loggedUnsupportedSignature = ""
+
                 var state = StreamingControllerState()
                 var flags: Int32 = 0
                 if pad.buttonA.isPressed { flags |= StreamingControllerState.Button.a }
@@ -601,10 +659,94 @@ public struct StreamingView: View {
                 state.leftStickY = Int16(min(32767, max(-32768, pad.leftThumbstick.yAxis.value * 32767)))
                 state.rightStickX = Int16(min(32767, max(-32768, pad.rightThumbstick.xAxis.value * 32767)))
                 state.rightStickY = Int16(min(32767, max(-32768, pad.rightThumbstick.yAxis.value * 32767)))
+
+                if let previousState {
+                    if previousState.buttonFlags != state.buttonFlags {
+                        let pressed = StreamingControllerState.buttonNames(
+                            for: state.buttonFlags & ~previousState.buttonFlags)
+                        let released = StreamingControllerState.buttonNames(
+                            for: previousState.buttonFlags & ~state.buttonFlags)
+                        StreamingLog.record(
+                            "controller buttons pressed=\(pressed.isEmpty ? "none" : pressed.joined(separator: "+")) "
+                            + "released=\(released.isEmpty ? "none" : released.joined(separator: "+")) "
+                            + state.logSummary)
+                    }
+                } else {
+                    StreamingLog.record("controller first state \(state.logSummary)")
+                }
+
+                let isAnalogActive = state.leftTrigger > 12 || state.rightTrigger > 12
+                    || abs(Int(state.leftStickX)) > 4_000 || abs(Int(state.leftStickY)) > 4_000
+                    || abs(Int(state.rightStickX)) > 4_000 || abs(Int(state.rightStickY)) > 4_000
+                let now = Date()
+                if isAnalogActive != analogActive {
+                    StreamingLog.record(
+                        "controller analog \(isAnalogActive ? "active" : "inactive") \(state.logSummary)")
+                    analogActive = isAnalogActive
+                    lastAnalogState = state
+                    lastAnalogLog = now
+                } else if isAnalogActive, let loggedAnalogState = lastAnalogState,
+                          now.timeIntervalSince(lastAnalogLog) >= 1 {
+                    let materiallyChanged =
+                        abs(Int(state.leftTrigger) - Int(loggedAnalogState.leftTrigger)) >= 32
+                        || abs(Int(state.rightTrigger) - Int(loggedAnalogState.rightTrigger)) >= 32
+                        || abs(Int(state.leftStickX) - Int(loggedAnalogState.leftStickX)) >= 8_192
+                        || abs(Int(state.leftStickY) - Int(loggedAnalogState.leftStickY)) >= 8_192
+                        || abs(Int(state.rightStickX) - Int(loggedAnalogState.rightStickX)) >= 8_192
+                        || abs(Int(state.rightStickY) - Int(loggedAnalogState.rightStickY)) >= 8_192
+                    if materiallyChanged {
+                        StreamingLog.record("controller analog state \(state.logSummary)")
+                        lastAnalogState = state
+                        lastAnalogLog = now
+                    }
+                }
+
                 core.sendController(state)
+                sentCount += 1
+                previousState = state
+                if now.timeIntervalSince(lastSummary) >= 5 {
+                    StreamingLog.record(
+                        "controller polling summary name=\(selectedName) sent=\(sentCount) "
+                        + "controllers=\(controllers.count) \(state.logSummary)")
+                    lastSummary = now
+                }
+            } else if let disconnectedID = selectedID {
+                var removal = StreamingControllerState()
+                removal.activeGamepadMask = 0
+                core.sendController(removal)
+                StreamingLog.record(
+                    "controller disconnected name=\(selectedName) "
+                    + "id=\(String(UInt(bitPattern: disconnectedID.hashValue), radix: 16)) "
+                    + "sent=\(sentCount) removalMask=0 controllers=\(controllers.count)")
+                selectedID = nil
+                selectedName = ""
+                previousState = nil
+                lastAnalogState = nil
+                analogActive = false
+                sentCount = 0
+            } else if controllers.isEmpty {
+                if !loggedNoController {
+                    StreamingLog.record("controller none detected")
+                    loggedNoController = true
+                }
+                loggedUnsupportedSignature = ""
+            } else {
+                loggedNoController = false
+                let signature = controllers.map {
+                    "\($0.vendorName ?? $0.productCategory)|\($0.productCategory)"
+                }.joined(separator: ",")
+                if signature != loggedUnsupportedSignature {
+                    let descriptions = controllers.map(controllerDescription)
+                        .joined(separator: "; ")
+                    StreamingLog.record(
+                        "controller detected without extended gamepad count=\(controllers.count) \(descriptions)")
+                    loggedUnsupportedSignature = signature
+                }
             }
             try? await Task.sleep(for: .milliseconds(16))
         }
+        StreamingLog.record(
+            "controller polling stopped selected=\(selectedName.isEmpty ? "none" : selectedName) sent=\(sentCount)")
     }
 
     // MARK: - Hosts

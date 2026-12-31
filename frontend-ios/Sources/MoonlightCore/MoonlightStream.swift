@@ -51,6 +51,10 @@ public final class MoonlightStreamSession: @unchecked Sendable {
     private var displayLinkTarget: DisplayLinkTarget?
     private var attachedSuperlayer: CALayer?
     private var loggedLayerNotAttached = false
+    private var controllerSendCount = 0
+    private var controllerSendFailures = 0
+    private var lastControllerSendResult: Int32?
+    private var loggedControllerSendDropped = false
     #else
     public var displayLayer: CALayer? { nil }
     #endif
@@ -99,7 +103,13 @@ public final class MoonlightStreamSession: @unchecked Sendable {
                       codecModeSupport: Int32, sessionUrl: String?,
                       riKey: [UInt8], riKeyId: Int32) {
         #if os(iOS) || os(tvOS)
-        lock.withLock { stopped = false }
+        lock.withLock {
+            stopped = false
+            controllerSendCount = 0
+            controllerSendFailures = 0
+            lastControllerSendResult = nil
+            loggedControllerSendDropped = false
+        }
         MoonlightStreamSession.current = self
         let config = configuration
         let emit = events
@@ -272,11 +282,41 @@ public final class MoonlightStreamSession: @unchecked Sendable {
 
     public func sendController(_ state: StreamingControllerState) {
         #if os(iOS) || os(tvOS)
-        guard isStarted else { return }
-        _ = LiSendMultiControllerEvent(state.controllerNumber, state.activeGamepadMask,
-                                       state.buttonFlags, state.leftTrigger, state.rightTrigger,
-                                       state.leftStickX, state.leftStickY,
-                                       state.rightStickX, state.rightStickY)
+        guard isStarted else {
+            let shouldLog = lock.withLock { () -> Bool in
+                guard !loggedControllerSendDropped else { return false }
+                loggedControllerSendDropped = true
+                return true
+            }
+            if shouldLog {
+                StreamingLog.record("controller send dropped: stream not started \(state.logSummary)")
+            }
+            return
+        }
+        let result = LiSendMultiControllerEvent(
+            state.controllerNumber, state.activeGamepadMask,
+            state.buttonFlags, state.leftTrigger, state.rightTrigger,
+            state.leftStickX, state.leftStickY,
+            state.rightStickX, state.rightStickY)
+        let log = lock.withLock { () -> String? in
+            controllerSendCount += 1
+            if result != 0 { controllerSendFailures += 1 }
+            let previousResult = lastControllerSendResult
+            lastControllerSendResult = result
+            if controllerSendCount == 1 {
+                return "controller send first result=\(result) \(state.logSummary)"
+            }
+            if previousResult != result {
+                return "controller send result changed \(previousResult.map(String.init) ?? "nil") -> \(result) "
+                    + "sent=\(controllerSendCount) failures=\(controllerSendFailures) \(state.logSummary)"
+            }
+            if controllerSendCount % 300 == 0 {
+                return "controller send summary sent=\(controllerSendCount) "
+                    + "failures=\(controllerSendFailures) result=\(result) \(state.logSummary)"
+            }
+            return nil
+        }
+        if let log { StreamingLog.record(log) }
         #endif
     }
 
