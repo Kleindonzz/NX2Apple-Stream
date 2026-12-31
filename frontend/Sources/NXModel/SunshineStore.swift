@@ -5,8 +5,8 @@ import NXCore
 /// Settings, General, "Streaming": Sunshine on this Mac, started and stopped from the launcher, so the
 /// NXStream client on the phone or TV can pair with it and show this Mac (and the game running on it).
 /// Pairing is built in: the card takes the PIN the client shows and posts it to Sunshine's local API.
-/// For the bundled Sunshine the launcher manages the web credentials itself (generated once, kept in
-/// the Keychain, set with `sunshine --creds` while Sunshine is stopped), so the user never sees a web
+/// For the bundled Sunshine the launcher manages the web credentials itself (the default account
+/// sunshine/sunshine, set with `sunshine --creds` while Sunshine is stopped), so the user never sees a web
 /// page or a password. For an external install the user's own Sunshine web account is typed once in
 /// the card and remembered in the Keychain; the launcher never overwrites it.
 /// The store owns the state the card shows. The process work is `SunshineHosting` in NXCore, and opening
@@ -69,8 +69,8 @@ import NXCore
     @Published package var clientTarget: ClientTarget = .ios
     package enum ClientTarget: String, CaseIterable, Sendable { case ios, tvos }
     /// The external install's web account, typed in the card and kept in the Keychain.
-    @Published package var username = ""
-    @Published package var password = ""
+    @Published package var username = SunshineCredentials.defaultUsername
+    @Published package var password = SunshineCredentials.defaultPassword
     /// How the library presents while streaming (TV big screen, iOS style, auto, off), remembered.
     @Published package var displayMode: StreamDisplayMode {
         didSet { UserDefaults.standard.set(displayMode.rawValue, forKey: "stream.displayMode") }
@@ -160,6 +160,8 @@ import NXCore
             return
         }
         let candidates = credentialCandidates(for: path)
+        let host = host
+        let credentials = credentials
         Task {
             // The running copy may have been started by another launcher copy
             // (translocated /private/var path in the screenshot) or by hand, so
@@ -214,7 +216,10 @@ import NXCore
     /// (including one inside another launcher copy), else the typed web account,
     /// else the saved external account.
     private func storedCredentials(for path: String) -> SunshineCredentials? {
-        if host.isBundled(path: path) { return credentials.load(managed: true) }
+        // The bundled copy always runs on the default account: start() sets
+        // it before launch and an auth refusal re-sets it, so a stale
+        // generated password in the Keychain must not shadow it.
+        if host.isBundled(path: path) { return .defaultManaged }
         let user = username.trimmingCharacters(in: .whitespaces)
         if !user.isEmpty, !password.isEmpty {
             return SunshineCredentials(username: user, password: password, managed: false)
@@ -243,8 +248,17 @@ import NXCore
         let launcherPath = launcherPath
         Task {
             let refused = await Task.detached { () -> Bool in
+                // Default account sunshine/sunshine, set while stopped so a
+                // copy still holding an older generated password migrates
+                // before the phone ever shows a PIN.
+                if host.isBundled(path: path) {
+                    _ = host.setCredentials(path: path,
+                                            username: SunshineCredentials.defaultUsername,
+                                            password: SunshineCredentials.defaultPassword)
+                }
                 do { try host.start(path: path); return false } catch { return true }
             }.value
+            if host.isBundled(path: path) { credentials.save(.defaultManaged) }
             startFailed = refused
             await settle(untilRunning: !refused)
             if !refused {
@@ -299,14 +313,7 @@ import NXCore
         let bundled = host.isBundled(path: path)
         var creds: SunshineCredentials
         if bundled {
-            if let saved = credentials.load(managed: true) {
-                creds = saved
-            } else if let generated = await takeOverBundled(path: path, host: host,
-                                                             credentials: credentials) {
-                creds = generated
-            } else {
-                return .unreachable
-            }
+            creds = .defaultManaged
         } else if !typed.0.isEmpty, !typed.1.isEmpty {
             creds = SunshineCredentials(username: typed.0, password: typed.1, managed: false)
             credentials.save(creds)
@@ -335,8 +342,7 @@ import NXCore
     /// account or config.
     private static func takeOverBundled(path: String, host: SunshineHosting,
                                         credentials: SunshineCredentialStoring) async -> SunshineCredentials? {
-        let generated = SunshineCredentials(username: "nxstream",
-                                            password: sunshineManagedPassword(), managed: true)
+        let generated = SunshineCredentials.defaultManaged
         let set = await Task.detached { () -> Bool in
             host.stop()
             return host.setCredentials(path: path, username: generated.username,

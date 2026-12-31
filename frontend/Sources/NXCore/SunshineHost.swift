@@ -64,6 +64,7 @@ package struct SystemSunshineHost: SunshineHosting {
     package var candidates: [String] {
         var paths: [String] = []
         if let bundleResources { paths.append(bundleResources + "/Sunshine.app") }
+        paths.append(installedSunshine)
         paths.append("/Applications/Sunshine.app")
         paths.append(home + "/Applications/Sunshine.app")
         return paths
@@ -121,6 +122,7 @@ package struct SystemSunshineHost: SunshineHosting {
     package func launchPath(for path: String) -> String {
         guard isBundled(path: path), path != installedSunshine else { return path }
         if Self.copyIsCurrent(source: path, installed: installedSunshine) {
+            stripQuarantine(installedSunshine)
             return installedSunshine
         }
         let fm = FileManager.default
@@ -132,6 +134,7 @@ package struct SystemSunshineHost: SunshineHosting {
         try? fm.removeItem(atPath: installedSunshine)
         do {
             try fm.moveItem(atPath: staging, toPath: installedSunshine)
+            stripQuarantine(installedSunshine)
             return installedSunshine
         } catch {
             try? fm.removeItem(atPath: staging)
@@ -154,6 +157,14 @@ package struct SystemSunshineHost: SunshineHosting {
             return false
         }
         return sourceStamp == installedStamp
+    }
+
+    /// The copy inherits the launcher bundle's quarantine flag, and a
+    /// quarantined app is translocated to a random /private/var path at
+    /// launch, which broke bundled detection (and the stable TCC identity
+    /// the copy exists for). Clear it so the copy launches from its place.
+    private func stripQuarantine(_ app: String) {
+        _ = run("/usr/bin/xattr", ["-dr", "com.apple.quarantine", app])
     }
 
     package func start(path: String) throws {
@@ -184,6 +195,12 @@ package struct SystemSunshineHost: SunshineHosting {
         // paired-client list. The layout is the tell, not this bundle's exact path.
         if path == installedSunshine { return true }
         if path.hasSuffix("/Contents/Resources/Sunshine.app") { return true }
+        // App Translocation: a quarantined copy is launched from a random
+        // /private/var/folders/.../AppTranslocation/.../Sunshine.app path
+        // (the device screenshot showed exactly that). Judging it external
+        // made the card ask for a web account and pairing used empty
+        // credentials, so the PIN was refused and the paired list unreadable.
+        if path.contains("/AppTranslocation/"), path.hasSuffix("/Sunshine.app") { return true }
         guard let bundleResources else { return false }
         return path.hasPrefix(bundleResources + "/")
     }

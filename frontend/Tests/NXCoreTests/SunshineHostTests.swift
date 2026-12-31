@@ -24,10 +24,11 @@ final class SunshineHostTests: XCTestCase {
         let host = SystemSunshineHost(bundleResources: "/App.app/Contents/Resources", home: "/Users/test")
         XCTAssertEqual(host.candidates, [
             "/App.app/Contents/Resources/Sunshine.app",
+            "/Users/test/Library/Application Support/NX2Apple/Sunshine.app",
             "/Applications/Sunshine.app",
             "/Users/test/Applications/Sunshine.app",
         ])
-        XCTAssertEqual(SystemSunshineHost(bundleResources: nil, home: "/Users/test").candidates.count, 2)
+        XCTAssertEqual(SystemSunshineHost(bundleResources: nil, home: "/Users/test").candidates.count, 3)
     }
 
     func testParseRunningPathTellsBundledFromExternal() {
@@ -65,6 +66,22 @@ final class SunshineHostTests: XCTestCase {
         XCTAssertTrue(host.isBundled(path: "/Applications/NX2Apple DEV.app/Contents/Resources/Sunshine.app"))
         XCTAssertTrue(host.isBundled(path: "/Applications/NX2Apple22.app/Contents/Resources/Sunshine.app"))
         XCTAssertFalse(host.isBundled(path: "/Applications/Sunshine.app"))
+    }
+
+    func testTranslocatedSunshineCountsAsBundled() {
+        // Device screenshot: the running copy's path was /private/var/...,
+        // App Translocation of the quarantined copy, and judging it external
+        // made pairing use empty web credentials.
+        let host = SystemSunshineHost(bundleResources: nil, home: "/Users/test")
+        XCTAssertTrue(host.isBundled(
+            path: "/private/var/folders/ab/T/AppTranslocation/1234/d/Sunshine.app"))
+        XCTAssertFalse(host.isBundled(path: "/Applications/Sunshine.app"))
+    }
+
+    func testDefaultCredentialsAreSunshineSunshine() {
+        XCTAssertEqual(SunshineCredentials.defaultManaged.username, "sunshine")
+        XCTAssertEqual(SunshineCredentials.defaultManaged.password, "sunshine")
+        XCTAssertTrue(SunshineCredentials.defaultManaged.managed)
     }
 
     func testInstalledSunshineCopyCountsAsBundledAndExternalDoesNot() {

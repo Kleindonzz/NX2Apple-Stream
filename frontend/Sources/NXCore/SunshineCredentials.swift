@@ -17,6 +17,16 @@ package struct SunshineCredentials: Equatable, Sendable {
         self.password = password
         self.managed = managed
     }
+
+    /// The default web account (user's rule): username and password are both
+    /// "sunshine". The bundled copy is set to this with `sunshine --creds`
+    /// before every start, and the external-install fields are prefilled
+    /// with it, so pairing never waits on a generated password nobody knows.
+    package static let defaultUsername = "sunshine"
+    package static let defaultPassword = "sunshine"
+    package static var defaultManaged: SunshineCredentials {
+        SunshineCredentials(username: defaultUsername, password: defaultPassword, managed: true)
+    }
 }
 
 package protocol SunshineCredentialStoring: Sendable {
