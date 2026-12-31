@@ -320,6 +320,14 @@ package enum StreamingPresent {
     /// Posted locally when the client session ends, so a window that went
     /// full screen for the stream leaves full screen again.
     package static let endedNotification = Notification.Name("com.nx2apple.streaming.ended")
+    /// Posted locally on every session poll while a client is streaming, so
+    /// the launcher stays front and full screen even when no fresh-launch
+    /// edge fires: a resume (the app command never runs again) after a
+    /// disconnect the poll never saw end (Sunshine stayed BUSY, or the
+    /// client reconnected inside one poll interval) otherwise presented
+    /// nothing on the second connection. The handler no-ops while the
+    /// window is already front and full screen.
+    package static let ensureNotification = Notification.Name("com.nx2apple.streaming.ensure")
 }
 
 /// How the library presents while streaming. Auto uses the TV layout when a client opens the

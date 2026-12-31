@@ -73,13 +73,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         NotificationCenter.default.addObserver(
             forName: StreamingPresent.notification, object: nil, queue: .main) { _ in
-            NSApp.activate(ignoringOtherApps: true)
-            if let window = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain }) {
-                window.makeKeyAndOrderFront(nil)
-                if !window.styleMask.contains(.fullScreen) {
-                    window.toggleFullScreen(nil)
-                }
-            }
+            MainActor.assumeIsolated { Self.presentLauncher(force: true) }
+        }
+        // While a client streams, the store re-posts ensure every poll: a
+        // second connection that resumes a session the poll never saw end
+        // fires no start edge and runs no app command, so nothing presented
+        // the launcher. Ensuring is a no-op once front and full screen, and
+        // attempts are cooled down so a denied activation cannot spam.
+        NotificationCenter.default.addObserver(
+            forName: StreamingPresent.ensureNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { Self.presentLauncher(force: false) }
         }
         // Disconnect cancels full screen unconditionally (user rule): the
         // earlier "only if streaming entered it" guard left the launcher
@@ -87,10 +90,84 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // connect time (e.g. left over from the previous session).
         NotificationCenter.default.addObserver(
             forName: StreamingPresent.endedNotification, object: nil, queue: .main) { _ in
-            if let window = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain }),
-               window.styleMask.contains(.fullScreen) {
-                window.toggleFullScreen(nil)
+            MainActor.assumeIsolated { Self.leaveFullScreen() }
+        }
+        // Full-screen transitions are animated and styleMask keeps
+        // .fullScreen until an exit finishes: a present landing mid-exit
+        // used to see .fullScreen, skip the toggle, and end up windowed.
+        // Track the direction and replay the pending request at didEnter /
+        // didExit instead.
+        let transitions: [(Notification.Name, FullScreenTransition)] = [
+            (NSWindow.willEnterFullScreenNotification, .entering),
+            (NSWindow.willExitFullScreenNotification, .exiting),
+        ]
+        for (name, transition) in transitions {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { Self.fullScreenTransition = transition }
             }
+        }
+        NotificationCenter.default.addObserver(
+            forName: NSWindow.didEnterFullScreenNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated {
+                Self.fullScreenTransition = .none
+                if Self.pendingLeave { Self.pendingLeave = false; Self.leaveFullScreen() }
+            }
+        }
+        NotificationCenter.default.addObserver(
+            forName: NSWindow.didExitFullScreenNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated {
+                Self.fullScreenTransition = .none
+                if Self.pendingPresent { Self.pendingPresent = false; Self.presentLauncher(force: true) }
+            }
+        }
+    }
+
+    private enum FullScreenTransition { case none, entering, exiting }
+    @MainActor private static var fullScreenTransition = FullScreenTransition.none
+    @MainActor private static var pendingPresent = false
+    @MainActor private static var pendingLeave = false
+    @MainActor private static var lastPresentAttempt = Date.distantPast
+
+    @MainActor private static func launcherWindow() -> NSWindow? {
+        [NSApp.keyWindow, NSApp.mainWindow].compactMap { $0 }.first { $0.canBecomeMain }
+            ?? NSApp.windows.first { $0.isVisible && $0.canBecomeMain }
+            ?? NSApp.windows.first { $0.canBecomeMain }
+    }
+
+    /// Brings the launcher to the front, full screen, for a streaming
+    /// client. `force` is a fresh start edge; an unforced ensure only
+    /// repairs a window that is not presented, at most every five seconds.
+    @MainActor private static func presentLauncher(force: Bool) {
+        guard let window = launcherWindow() else { return }
+        if NSApp.isActive, window.isKeyWindow, window.styleMask.contains(.fullScreen),
+           fullScreenTransition != .exiting {
+            pendingPresent = false
+            return
+        }
+        let now = Date()
+        if !force, now.timeIntervalSince(lastPresentAttempt) < 5 { return }
+        lastPresentAttempt = now
+        pendingLeave = false
+        NSApp.activate(ignoringOtherApps: true)
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        window.makeKeyAndOrderFront(nil)
+        window.orderFrontRegardless()
+        switch fullScreenTransition {
+        case .entering: break   // already heading full screen
+        case .exiting: pendingPresent = true   // replay once the exit lands
+        case .none:
+            if !window.styleMask.contains(.fullScreen) { window.toggleFullScreen(nil) }
+        }
+    }
+
+    @MainActor private static func leaveFullScreen() {
+        pendingPresent = false
+        guard let window = launcherWindow() else { return }
+        switch fullScreenTransition {
+        case .entering: pendingLeave = true   // replay once the entry lands
+        case .exiting: break   // already leaving
+        case .none:
+            if window.styleMask.contains(.fullScreen) { window.toggleFullScreen(nil) }
         }
     }
 

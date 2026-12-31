@@ -791,10 +791,10 @@ import NXCore
         openURL(Self.downloadURL)
     }
 
-    /// Watches for a client session while Sunshine runs: the app command
-    /// posts StreamingPresent only on a fresh launch, so polling loopback
-    /// /serverinfo catches resume starts too. On the end transition it
-    /// posts endedNotification so the launcher leaves full screen.
+    /// Watches for a client session while Sunshine runs: the app command posts StreamingPresent
+    /// only on a fresh launch, so polling loopback /serverinfo catches resume starts too, and
+    /// ensureNotification on every streaming poll re-presents a resume with no start edge; the
+    /// end transition posts endedNotification to leave full screen.
     private func startSessionPolling() {
         Task { [weak self] in
             while !Task.isCancelled {
@@ -822,7 +822,7 @@ import NXCore
         }
         missedSessionPolls = 0
         if info.isStreaming {
-            guard sessionState != .streaming else { return }
+            guard sessionState != .streaming else { NotificationCenter.default.post(name: StreamingPresent.ensureNotification, object: nil); return }
             sessionState = .streaming
             recordLog("streaming session started (state=\(info.state ?? "nil") currentgame=\(info.currentGame ?? "nil")): presenting launcher full screen")
             NotificationCenter.default.post(name: StreamingPresent.notification, object: nil)
