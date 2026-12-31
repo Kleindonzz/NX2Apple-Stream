@@ -10,7 +10,7 @@ import NXCore
 extension SunshineStore {
     nonisolated static func performAppleTVBuildInstall(
         deviceID: String?, team pickedTeam: String,
-        log: @Sendable (String) -> Void) -> String {
+        log: @escaping @Sendable (String) -> Void) -> String {
         let stamp = DateFormatter.localizedString(from: Date(), dateStyle: .medium, timeStyle: .medium)
         log("== tvOS build \(stamp) device=\(deviceID ?? "none") ==")
         guard let deviceID,
@@ -176,7 +176,7 @@ extension SunshineStore {
     /// the page shows xcodebuild progress live instead of after it exits.
     /// Still returns the whole output for the status checks.
     nonisolated static func runToolLogged(_ tool: String, _ arguments: [String],
-                                          log: @Sendable (String) -> Void) -> String {
+                                          log: @escaping @Sendable (String) -> Void) -> String {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: tool)
         process.arguments = arguments
