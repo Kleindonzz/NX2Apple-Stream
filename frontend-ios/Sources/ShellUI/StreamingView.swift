@@ -4,6 +4,9 @@ import GameController
 import QuartzCore
 #endif
 import MoonlightCore
+#if os(iOS)
+import UIKit
+#endif
 
 /// Streaming page: find or add the Mac running NX2Apple-Stream, pair with it, then connect
 /// straight into its launcher library. Discovery uses Bonjour for the Moonlight/Sunshine
@@ -27,6 +30,7 @@ public struct StreamingView: View {
     @State private var showLog = false
     @State private var touchActive = false
     @State private var touchUnsupported = false
+    @State private var showStreamControls = true
 
     public init() {}
 
@@ -39,6 +43,43 @@ public struct StreamingView: View {
     private var selected: String? { core.selectedAddress }
 
     public var body: some View {
+        Group {
+            if phase == .inLibrary, let layer = core.streamDisplayLayer {
+                fullscreenStream(layer)
+            } else {
+                streamingList
+            }
+        }
+        .sheet(isPresented: $showLog) {
+            NavigationStack {
+                List { logSection }
+                    .navigationTitle(ShellStrings.text("Runtime log"))
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(ShellStrings.text("Close")) { showLog = false }
+                        }
+                    }
+            }
+            .onAppear { core.refreshLog() }
+        }
+        .onAppear { core.startDiscovery(); core.refreshLog() }
+        .onDisappear {
+            core.stopDiscovery()
+            setStreamOrientation(landscape: false)
+        }
+        .onChange(of: phase == .inLibrary) { _, streaming in
+            showStreamControls = true
+            setStreamOrientation(landscape: streaming)
+        }
+        .task(id: phase == .inLibrary) { await pollGamepad() }
+        .task(id: showStreamControls && phase == .inLibrary) {
+            guard showStreamControls, phase == .inLibrary else { return }
+            try? await Task.sleep(for: .seconds(3))
+            if !Task.isCancelled { showStreamControls = false }
+        }
+    }
+
+    private var streamingList: some View {
         NavigationStack {
             List {
                 logButtonSection
@@ -63,22 +104,7 @@ public struct StreamingView: View {
                     .accessibilityLabel(ShellStrings.text("Runtime log"))
                 }
             }
-            .sheet(isPresented: $showLog) {
-                NavigationStack {
-                    List { logSection }
-                        .navigationTitle(ShellStrings.text("Runtime log"))
-                        .toolbar {
-                            ToolbarItem(placement: .cancellationAction) {
-                                Button(ShellStrings.text("Close")) { showLog = false }
-                            }
-                        }
-                }
-                .onAppear { core.refreshLog() }
-            }
         }
-        .onAppear { core.startDiscovery(); core.refreshLog() }
-        .onDisappear { core.stopDiscovery() }
-        .task(id: phase == .inLibrary) { await pollGamepad() }
     }
 
     // MARK: - Host discovery
@@ -296,6 +322,122 @@ public struct StreamingView: View {
     }
 
     // MARK: - Stream video and input
+
+    /// Connected: the stream takes the whole screen (landscape on iOS,
+    /// no navigation or list chrome). Controls fade out and come back
+    /// from the small handle in the top trailing corner.
+    private func fullscreenStream(_ layer: CALayer) -> some View {
+        GeometryReader { geometry in
+            let size = geometry.size
+            let videoWidth = min(size.width, size.height * 16 / 9)
+            let videoHeight = videoWidth * 9 / 16
+            ZStack {
+                Color.black
+                StreamVideoView(layer: layer)
+                    .frame(width: videoWidth, height: videoHeight)
+                #if os(iOS)
+                Color.clear
+                    .contentShape(Rectangle())
+                    .gesture(DragGesture(minimumDistance: 0)
+                        .onChanged { value in
+                            handleTouch(at: value.location, in: size,
+                                        videoSize: CGSize(width: videoWidth, height: videoHeight),
+                                        ended: false)
+                        }
+                        .onEnded { value in
+                            handleTouch(at: value.location, in: size,
+                                        videoSize: CGSize(width: videoWidth, height: videoHeight),
+                                        ended: true)
+                        })
+                #endif
+                VStack {
+                    HStack(spacing: 10) {
+                        Spacer()
+                        if showStreamControls {
+                            Button {
+                                core.refreshLog()
+                                showLog = true
+                            } label: {
+                                Label(ShellStrings.text("Runtime log"),
+                                      systemImage: "doc.text.magnifyingglass")
+                            }
+                            Button(role: .destructive) { core.disconnect() } label: {
+                                Label(ShellStrings.text("Disconnect"), systemImage: "xmark.circle.fill")
+                            }
+                        }
+                        Button {
+                            showStreamControls.toggle()
+                        } label: {
+                            Image(systemName: "ellipsis.circle.fill")
+                                .font(.title2)
+                        }
+                        .accessibilityLabel(ShellStrings.text("Streaming"))
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.black.opacity(0.55))
+                    .foregroundStyle(.white)
+                    .padding(12)
+                    Spacer()
+                }
+            }
+            .frame(width: size.width, height: size.height)
+        }
+        .background(Color.black)
+        .ignoresSafeArea()
+        #if os(iOS) || os(tvOS)
+        .statusBarHidden(true)
+        .persistentSystemOverlays(.hidden)
+        #endif
+    }
+
+    private func setStreamOrientation(landscape: Bool) {
+        #if os(iOS)
+        let mask: UIInterfaceOrientationMask = landscape ? .landscape : .allButUpsideDown
+        for scene in UIApplication.shared.connectedScenes {
+            guard let windowScene = scene as? UIWindowScene else { continue }
+            windowScene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { _ in }
+        }
+        #endif
+    }
+
+    #if os(iOS)
+    private func handleTouch(at location: CGPoint, in size: CGSize,
+                             videoSize: CGSize, ended: Bool) {
+        let originX = (size.width - videoSize.width) / 2
+        let originY = (size.height - videoSize.height) / 2
+        let x = Float(min(max((location.x - originX) / max(1, videoSize.width), 0), 1))
+        let y = Float(min(max((location.y - originY) / max(1, videoSize.height), 0), 1))
+        if ended {
+            if touchUnsupported {
+                core.sendMouseButton(pressed: false)
+            } else {
+                // LI_TOUCH_EVENT_UP 0x02.
+                _ = core.sendTouch(eventType: 0x02, pointerId: 0, x: x, y: y)
+            }
+            touchActive = false
+            return
+        }
+        if touchUnsupported {
+            core.sendMousePosition(
+                x: Int16(x * 1000), y: Int16(y * 1000),
+                referenceWidth: 1000, referenceHeight: 1000)
+            if !touchActive { core.sendMouseButton(pressed: true) }
+        } else {
+            // LI_TOUCH_EVENT_DOWN 0x01 / MOVE 0x03.
+            let ok = core.sendTouch(
+                eventType: touchActive ? 0x03 : 0x01,
+                pointerId: 0, x: x, y: y)
+            if !ok {
+                touchUnsupported = true
+                core.sendMousePosition(
+                    x: Int16(x * 1000), y: Int16(y * 1000),
+                    referenceWidth: 1000, referenceHeight: 1000)
+                core.sendMouseButton(pressed: true)
+            }
+        }
+        touchActive = true
+    }
+    #endif
 
     /// The hardware decode surface, 16:9, with touch return on iOS:
     /// normalized LiSendTouchEvent, falling back to absolute mouse

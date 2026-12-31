@@ -240,7 +240,11 @@ public struct LibraryView: View {
 
             }
             .coordinateSpace(name: "shell")
+            #if os(iOS) || os(tvOS)
+            .fullScreenCover(isPresented: $streamingOpen) { StreamingView() }
+            #else
             .sheet(isPresented: $streamingOpen) { StreamingView() }
+            #endif
             .sheet(isPresented: Binding(get: { menuPresented }, set: { if !$0 { dismissMenus() } }), onDismiss: runPendingMenuAction) {
                 menuSheet
                     #if os(iOS)
