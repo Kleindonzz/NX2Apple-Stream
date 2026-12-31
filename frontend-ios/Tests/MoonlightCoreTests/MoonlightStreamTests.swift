@@ -122,4 +122,19 @@ final class MoonlightStreamTests: XCTestCase {
         state.leftStickY = 1000
         XCTAssertEqual(StreamingControllerKeyboard.heldKeys(state), [0x1B])
     }
+
+    func testControllerLogSummaryAndButtonNames() {
+        var state = StreamingControllerState()
+        XCTAssertEqual(StreamingControllerState.buttonNames(for: 0), [])
+        XCTAssertTrue(state.logSummary.contains("buttons=none"))
+        state.buttonFlags = StreamingControllerState.Button.a
+            | StreamingControllerState.Button.up
+        state.leftTrigger = 200
+        state.leftStickX = -1234
+        XCTAssertEqual(
+            StreamingControllerState.buttonNames(for: state.buttonFlags), ["A", "Up"])
+        XCTAssertTrue(state.logSummary.contains("buttons=A+Up"))
+        XCTAssertTrue(state.logSummary.contains("lt=200"))
+        XCTAssertTrue(state.logSummary.contains("ls=-1234,0"))
+    }
 }

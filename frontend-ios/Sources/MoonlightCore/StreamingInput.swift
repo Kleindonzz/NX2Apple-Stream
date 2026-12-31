@@ -16,6 +16,28 @@ public struct StreamingControllerState: Equatable, Sendable {
 
     public init() {}
 
+    /// One-line state summary for the controller runtime log.
+    public var logSummary: String {
+        let buttons = Self.buttonNames(for: buttonFlags)
+        return "buttons=\(buttons.isEmpty ? "none" : buttons.joined(separator: "+")) "
+            + "flags=\(buttonFlags) lt=\(leftTrigger) rt=\(rightTrigger) "
+            + "ls=\(leftStickX),\(leftStickY) rs=\(rightStickX),\(rightStickY) "
+            + "mask=\(activeGamepadMask) number=\(controllerNumber)"
+    }
+
+    /// Names of the buttons set in a Limelight button-flag mask, for logs.
+    public static func buttonNames(for flags: Int32) -> [String] {
+        let table: [(Int32, String)] = [
+            (Button.a, "A"), (Button.b, "B"), (Button.x, "X"), (Button.y, "Y"),
+            (Button.leftBumper, "LB"), (Button.rightBumper, "RB"),
+            (Button.leftStick, "LS"), (Button.rightStick, "RS"),
+            (Button.back, "Back"), (Button.start, "Start"),
+            (Button.up, "Up"), (Button.down, "Down"),
+            (Button.left, "Left"), (Button.right, "Right"),
+        ]
+        return table.compactMap { flags & $0.0 != 0 ? $0.1 : nil }
+    }
+
     public enum Button {
         public static let a: Int32 = 0x1000
         public static let b: Int32 = 0x2000
