@@ -119,6 +119,8 @@ final class MoonlightStreamTests: XCTestCase {
             | StreamingControllerState.Button.right
         XCTAssertEqual(StreamingControllerKeyboard.heldKeys(state), [0x4A, 0x27])
         state.buttonFlags = StreamingControllerState.Button.b
+        // The left stick sends no arrow keys: in a game they moved the
+        // camera while the stick itself never arrived.
         state.leftStickY = 20000
         XCTAssertEqual(StreamingControllerKeyboard.heldKeys(state), [0x4B, 0x57])
         state.leftStickY = 1000
@@ -144,6 +146,42 @@ final class MoonlightStreamTests: XCTestCase {
         state.rightStickX = 32767
         state.rightStickY = 32767
         XCTAssertTrue(StreamingControllerKeyboard.heldKeys(state).isEmpty)
+    }
+
+    func testNintendoLayoutSwapsFaceButtonsOnTheWireOnly() {
+        var state = StreamingControllerState()
+        state.buttonFlags = StreamingControllerState.Button.a
+            | StreamingControllerState.Button.x
+            | StreamingControllerState.Button.up
+            | StreamingControllerState.Button.leftBumper
+        // Xbox/PlayStation pads already match the positional flags.
+        XCTAssertEqual(state.wireButtonFlags, state.buttonFlags)
+        state.swapABXY = true
+        XCTAssertEqual(state.wireButtonFlags,
+                       StreamingControllerState.Button.b
+                           | StreamingControllerState.Button.y
+                           | StreamingControllerState.Button.up
+                           | StreamingControllerState.Button.leftBumper)
+        // Label-based flags (keyboard fallback, logs) are unchanged:
+        // the fallback table reads labels (A=J, X=U, LB=Q, Up arrow).
+        XCTAssertEqual(StreamingControllerKeyboard.heldKeys(state), [0x26, 0x4A, 0x51, 0x55])
+        XCTAssertTrue(StreamingControllerState.isNintendoLayout(
+            productCategory: "Switch Pro Controller"))
+        XCTAssertTrue(StreamingControllerState.isNintendoLayout(
+            productCategory: "Nintendo Switch Joy-Con (L/R)"))
+        XCTAssertFalse(StreamingControllerState.isNintendoLayout(
+            productCategory: "Xbox One"))
+        XCTAssertFalse(StreamingControllerState.isNintendoLayout(
+            productCategory: "DualSense"))
+    }
+
+    func testRemoteInputAesIvPutsKeyIdInFirstWord() {
+        // AudioStream.c reads the audio key id from the first four
+        // bytes (BE32); the last-word layout decrypted every Opus
+        // packet with the wrong IV (-4 for the whole stream).
+        let iv = MoonlightStreamSession.remoteInputAesIv(riKeyId: 0x01020304)
+        XCTAssertEqual(Array(iv[0..<4]), [0x01, 0x02, 0x03, 0x04])
+        XCTAssertEqual(Array(iv[4..<16]), [UInt8](repeating: 0, count: 12))
     }
 
     func testControllerLogSummaryAndButtonNames() {

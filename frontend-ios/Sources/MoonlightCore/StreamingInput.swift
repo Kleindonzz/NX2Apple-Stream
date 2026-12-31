@@ -13,6 +13,41 @@ public struct StreamingControllerState: Equatable, Sendable {
     public var leftStickY: Int16 = 0
     public var rightStickX: Int16 = 0
     public var rightStickY: Int16 = 0
+    /// The pad reports face buttons by Nintendo label (GameController's
+    /// buttonA is the printed A, on the right), so the wire flags must
+    /// swap A<->B and X<->Y into Xbox positions: Limelight flags are
+    /// positional (A bottom, B right, X left, Y top) and the Mac side
+    /// reads a virtual pad by position in the Nintendo layout (bottom
+    /// is Switch B, right is Switch A). Without the swap every face
+    /// button landed on its neighbour (device report: mapping all
+    /// wrong, only the sticks behaved). This is moonlight-ios's
+    /// swapABXYButtons, applied automatically for Nintendo-layout pads.
+    /// `buttonFlags` itself stays label-based, so the keyboard fallback
+    /// and logs keep naming the button the player pressed.
+    public var swapABXY: Bool = false
+
+    /// Button flags as sent to the host (positional, see `swapABXY`).
+    public var wireButtonFlags: Int32 {
+        guard swapABXY else { return buttonFlags }
+        var flags = buttonFlags & ~(Button.a | Button.b | Button.x | Button.y)
+        if buttonFlags & Button.a != 0 { flags |= Button.b }
+        if buttonFlags & Button.b != 0 { flags |= Button.a }
+        if buttonFlags & Button.x != 0 { flags |= Button.y }
+        if buttonFlags & Button.y != 0 { flags |= Button.x }
+        return flags
+    }
+
+    /// Nintendo-layout pads (Pro Controller, Joy-Con) report face
+    /// buttons by printed label; Xbox/PlayStation pads already match
+    /// the positional Limelight flags. Matched on GameController's
+    /// productCategory / vendorName, like the Mac launcher's family
+    /// detection.
+    public static func isNintendoLayout(productCategory: String,
+                                        vendorName: String? = nil) -> Bool {
+        let text = (productCategory + " " + (vendorName ?? "")).lowercased()
+        return text.contains("nintendo") || text.contains("switch pro")
+            || text.contains("joy-con") || text.contains("joycon")
+    }
 
     public init() {}
 
@@ -22,7 +57,7 @@ public struct StreamingControllerState: Equatable, Sendable {
         return "buttons=\(buttons.isEmpty ? "none" : buttons.joined(separator: "+")) "
             + "flags=\(buttonFlags) lt=\(leftTrigger) rt=\(rightTrigger) "
             + "ls=\(leftStickX),\(leftStickY) rs=\(rightStickX),\(rightStickY) "
-            + "mask=\(activeGamepadMask) number=\(controllerNumber)"
+            + "mask=\(activeGamepadMask) number=\(controllerNumber) swapABXY=\(swapABXY)"
     }
 
     /// Names of the buttons set in a Limelight button-flag mask, for logs.

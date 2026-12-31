@@ -83,6 +83,22 @@ public final class MoonlightStreamSession: @unchecked Sendable {
 
     public var isStarted: Bool { lock.withLock { started } }
 
+    /// The 16-byte remote-input AES IV for a `rikeyid`: the id big-endian
+    /// in the FIRST word, zeros after. moonlight-common-c reads the audio
+    /// decryption key id from the first four bytes of
+    /// `remoteInputAesIv` (AudioStream.c: memcpy + BE32) and builds each
+    /// packet IV from `rikeyid + sequenceNumber`; moonlight-ios fills the
+    /// IV the same way. Putting the id in the last word (the old code)
+    /// made every audio packet decrypt with IV sequence-only, so libopus
+    /// rejected all of them with OPUS_INVALID_PACKET (-4) for the whole
+    /// stream while video and input (other IV schemes) kept working.
+    public static func remoteInputAesIv(riKeyId: Int32) -> [UInt8] {
+        var iv = [UInt8](repeating: 0, count: 16)
+        let word = UInt32(bitPattern: riKeyId).bigEndian
+        withUnsafeBytes(of: word) { iv.replaceSubrange(0..<4, with: $0) }
+        return iv
+    }
+
     /// One-line stream stats for the Moonlight-style overlay.
     public var statsText: String {
         #if os(iOS) || os(tvOS)
@@ -96,8 +112,8 @@ public final class MoonlightStreamSession: @unchecked Sendable {
     // MARK: - Lifecycle
 
     /// Start the C connection. `riKey` is the 16-byte remote-input AES key
-    /// sent as `rikey` in /launch; `riKeyId` becomes the IV's last word,
-    /// exactly as moonlight-ios builds it.
+    /// sent as `rikey` in /launch; `riKeyId` becomes the IV's first word
+    /// (see `remoteInputAesIv`).
     public func start(address: String, appVersion: String?,
                       codecModeSupport: Int32, sessionUrl: String?,
                       riKey: [UInt8], riKeyId: Int32) {
@@ -136,9 +152,9 @@ public final class MoonlightStreamSession: @unchecked Sendable {
                 }
             }
             withUnsafeMutableBytes(of: &streamConfig.remoteInputAesIv) { raw in
-                for index in 0..<16 { raw[index] = 0 }
-                let ivWord = UInt32(bitPattern: riKeyId).bigEndian
-                raw.storeBytes(of: ivWord, toByteOffset: 12, as: UInt32.self)
+                for (index, byte) in Self.remoteInputAesIv(riKeyId: riKeyId).enumerated() {
+                    raw[index] = byte
+                }
             }
 
             var clCallbacks = CONNECTION_LISTENER_CALLBACKS()
@@ -284,7 +300,7 @@ public final class MoonlightStreamSession: @unchecked Sendable {
         #if os(iOS) || os(tvOS)
         guard isStarted else { return }
         _ = LiSendMultiControllerEvent(state.controllerNumber, state.activeGamepadMask,
-                                       state.buttonFlags, state.leftTrigger, state.rightTrigger,
+                                       state.wireButtonFlags, state.leftTrigger, state.rightTrigger,
                                        state.leftStickX, state.leftStickY,
                                        state.rightStickX, state.rightStickY)
         // Keyboard fallback (see StreamingControllerKeyboard): macOS

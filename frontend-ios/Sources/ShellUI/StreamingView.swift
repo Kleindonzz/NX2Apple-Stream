@@ -655,6 +655,9 @@ public struct StreamingView: View {
                 if pad.dpad.left.isPressed { flags |= StreamingControllerState.Button.left }
                 if pad.dpad.right.isPressed { flags |= StreamingControllerState.Button.right }
                 state.buttonFlags = flags
+                state.swapABXY = StreamingControllerState.isNintendoLayout(
+                    productCategory: controller.productCategory,
+                    vendorName: controller.vendorName)
                 state.leftTrigger = UInt8(min(255, max(0, pad.leftTrigger.value * 255)))
                 state.rightTrigger = UInt8(min(255, max(0, pad.rightTrigger.value * 255)))
                 state.leftStickX = Int16(min(32767, max(-32768, pad.leftThumbstick.xAxis.value * 32767)))
