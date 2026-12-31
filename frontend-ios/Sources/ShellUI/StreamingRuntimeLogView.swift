@@ -103,7 +103,7 @@ public struct StreamingRuntimeLogView: View {
         }
         .padding(.horizontal)
         .padding(.vertical, 10)
-        .background(.bar)
+        .shellBarBackground()
     }
 
     private var copyText: String {
