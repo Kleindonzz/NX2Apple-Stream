@@ -3,6 +3,7 @@
 NX2Apple-Stream 新增串流功能的每次修复、变更都记录在这里，最新在上。上游功能更新见 CHANGELOG.md。
 
 ## 2026-12-31
+- iOS 串流页运行日志入口做明显（用户真机没找到日志入口）：页面顶部首行新增「运行日志」大按钮 + 导航栏右上角同名按钮，点开弹窗显示日志（可刷新/清空/选中复制），原页面底部日志区保留。复用已有文案键，无新增本地化。未 Apple 编译、未真机验证，改完不编（等用户说编）。
 - 修 iOS 构建报错 `static property 'lines' is not concurrency-safe`（真机截图，StreamingLog 全局可变状态）：lines 与锁收进 `@unchecked Sendable` 的 Storage 类，所有访问仍在 NSLock 内，行为不变。Swift 语法 parse 过，未 Apple 编译、未真机验证，改完不编（等用户说编）。
 - iOS 与 macOS 都添加运行日志查看（用户指令，定位配对连接问题）：iOS 串流页新增「运行日志」区（发现/配对/连接每阶段带时间戳，含 serverinfo 结果与 /pair 各 phrase 阶段，不记 PIN/证书/凭据，可刷新/清空/长按复制）；macOS 设置→串流新增「查看日志」（启动台事件：刷新状态/启停/PIN 提交与结果/已配对数 + Sunshine 自身日志尾 120 行，可刷新/清空/选中复制）。10 语新增 stream.log* 键（中/英/德/法实译，其余英文）。未 Apple 编译、未真机验证，不要直接编（等用户说编）。
 - Sunshine 默认账号密码都设为 sunshine（用户指令）+ 修手机仍配不上：此前内置副本用随机生成密码存 Keychain，且真机截图运行路径是 /private/var/...（复制出的 Sunshine.app 带隔离属性被 App Translocation 转置），isBundled 判成外部安装，设置卡要求填网页账号、配对用空凭据，PIN 被拒、已配对列表读不到。修复：默认凭据 sunshine/sunshine，启动内置副本前停机状态 --creds 写入（旧随机密码自动迁移），运行中双槽位都读不到时接管重置一次，配对与列表一律用默认账号不再被 Keychain 旧值遮蔽，外部账号框预填 sunshine/sunshine；转置路径判内置，复制到稳定位置时清除隔离属性防转置，稳定副本加入候选路径。补 SunshineHostTests 两例。未 Apple 编译、未真机验证，不要直接编（等用户说编）。

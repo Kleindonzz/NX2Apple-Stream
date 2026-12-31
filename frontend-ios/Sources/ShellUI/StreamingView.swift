@@ -20,6 +20,7 @@ public struct StreamingView: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var core = StreamingCore()
     @State private var newHost = ""
+    @State private var showLog = false
 
     public init() {}
 
@@ -34,6 +35,7 @@ public struct StreamingView: View {
     public var body: some View {
         NavigationStack {
             List {
+                logButtonSection
                 discoverySection
                 if !core.savedHosts.isEmpty { savedSection }
                 manualSection
@@ -45,6 +47,27 @@ public struct StreamingView: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(ShellStrings.text("Close")) { dismiss() }
                 }
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        core.refreshLog()
+                        showLog = true
+                    } label: {
+                        Label(ShellStrings.text("Runtime log"), systemImage: "doc.text.magnifyingglass")
+                    }
+                    .accessibilityLabel(ShellStrings.text("Runtime log"))
+                }
+            }
+            .sheet(isPresented: $showLog) {
+                NavigationStack {
+                    List { logSection }
+                        .navigationTitle(ShellStrings.text("Runtime log"))
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button(ShellStrings.text("Close")) { showLog = false }
+                            }
+                        }
+                }
+                .onAppear { core.refreshLog() }
             }
         }
         .onAppear { core.startDiscovery(); core.refreshLog() }
@@ -224,6 +247,23 @@ public struct StreamingView: View {
     }
 
     // MARK: - Runtime log
+
+    /// Prominent entry at the very top of the page (plus the toolbar button):
+    /// the log section at the bottom of the list was easy to miss on a phone.
+    private var logButtonSection: some View {
+        Section {
+            Button {
+                core.refreshLog()
+                showLog = true
+            } label: {
+                Label(ShellStrings.text("Runtime log"), systemImage: "doc.text.magnifyingglass")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel(ShellStrings.text("Runtime log"))
+        }
+    }
 
     /// Pairing/connection stages with timestamps, readable and copyable on
     /// the phone so a failure can be diagnosed without a Mac console.
