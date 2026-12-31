@@ -113,6 +113,7 @@ public protocol MoonlightTransport: AnyObject {
 public extension MoonlightTransport {
     func pairingPinRegenerated(_ pin: String) {}
     var streamDisplayLayer: CALayer? { nil }
+    var streamStatsText: String { "" }
     @discardableResult
     func sendTouch(eventType: UInt8, pointerId: UInt32, x: Float, y: Float) -> Bool { false }
     func sendMousePosition(x: Int16, y: Int16, referenceWidth: Int16, referenceHeight: Int16) {}
