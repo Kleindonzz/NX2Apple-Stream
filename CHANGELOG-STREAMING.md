@@ -3,6 +3,7 @@
 NX2Apple-Stream 新增串流功能的每次修复、变更都记录在这里，最新在上。上游功能更新见 CHANGELOG.md。
 
 ## 2026-12-31
+- iOS serverinfo invalidRequest 修复：Bonjour 发现把 Mac 显示名（含空格/中文）当地址，URL 构造失败未发包；改为 NWConnection 解析服务到 IP 后再 serverinfo/配对，日志记录 resolved 地址。
 - iOS 串流页运行日志入口做明显（用户真机没找到日志入口）：页面顶部首行新增「运行日志」大按钮 + 导航栏右上角同名按钮，点开弹窗显示日志（可刷新/清空/选中复制），原页面底部日志区保留。复用已有文案键，无新增本地化。未 Apple 编译、未真机验证，改完不编（等用户说编）。
 - 修 iOS 构建报错 `static property 'lines' is not concurrency-safe`（真机截图，StreamingLog 全局可变状态）：lines 与锁收进 `@unchecked Sendable` 的 Storage 类，所有访问仍在 NSLock 内，行为不变。Swift 语法 parse 过，未 Apple 编译、未真机验证，改完不编（等用户说编）。
 - iOS 与 macOS 都添加运行日志查看（用户指令，定位配对连接问题）：iOS 串流页新增「运行日志」区（发现/配对/连接每阶段带时间戳，含 serverinfo 结果与 /pair 各 phrase 阶段，不记 PIN/证书/凭据，可刷新/清空/长按复制）；macOS 设置→串流新增「查看日志」（启动台事件：刷新状态/启停/PIN 提交与结果/已配对数 + Sunshine 自身日志尾 120 行，可刷新/清空/选中复制）。10 语新增 stream.log* 键（中/英/德/法实译，其余英文）。未 Apple 编译、未真机验证，不要直接编（等用户说编）。

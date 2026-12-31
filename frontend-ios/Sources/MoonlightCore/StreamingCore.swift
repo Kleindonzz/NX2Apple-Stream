@@ -40,6 +40,11 @@ public final class StreamingCore: ObservableObject {
     private var pinSession: PairingPINSession?
     private var pinTimeoutTask: Task<Void, Never>?
     private var discoveredNames: [String] = []
+    /// Bonjour service name -> resolved IP. The service name is the Mac's
+    /// display name (spaces/CJK), not a host: using it as address made
+    /// URLComponents fail (invalidRequest) before any packet was sent.
+    private var resolvedAddresses: [String: String] = [:]
+    private var resolving: Set<String> = []
 
     private static let hostsKey = "streaming.hosts"
     private static let lastHostKey = "streaming.lastHost"
@@ -78,10 +83,11 @@ public final class StreamingCore: ObservableObject {
             }
         }
         browser.browseResultsChangedHandler = { [weak self] results, _ in
-            let names = results.compactMap { result -> String? in
-                if case .service(let name, _, _, _) = result.endpoint { return name }
+            let services: [(String, NWEndpoint)] = results.compactMap { result in
+                if case .service(let name, _, _, _) = result.endpoint { return (name, result.endpoint) }
                 return nil
             }
+            let names = services.map(\.0)
             Task { @MainActor in
                 guard let self else { return }
                 self.discoveredNames = Array(Set(names)).sorted()
@@ -89,6 +95,7 @@ public final class StreamingCore: ObservableObject {
                 self.refreshLog()
                 self.refreshOnlineFlags()
                 self.discovery = self.discoveredNames.isEmpty ? .none : .found(self.discoveredHosts)
+                for (name, endpoint) in services { self.resolve(name: name, endpoint: endpoint) }
             }
         }
         browser.start(queue: .main)
@@ -102,9 +109,44 @@ public final class StreamingCore: ObservableObject {
 
     private var discoveredHosts: [StreamingHost] {
         let paired = Set(defaults.stringArray(forKey: Self.pairedHostsKey) ?? [])
-        return discoveredNames.map {
-            StreamingHost(address: $0, isPaired: paired.contains($0), isOnline: true)
+        return discoveredNames.map { name in
+            let address = resolvedAddresses[name] ?? name
+            return StreamingHost(address: address, name: name,
+                                 isPaired: paired.contains(address) || paired.contains(name),
+                                 isOnline: true)
         }
+    }
+
+    /// Resolve a Bonjour service to its IP via a throwaway TCP connection
+    /// (Sunshine HTTP port); the remote endpoint of the ready path is the
+    /// address serverinfo/pairing must use.
+    private func resolve(name: String, endpoint: NWEndpoint) {
+        guard resolvedAddresses[name] == nil, !resolving.contains(name) else { return }
+        resolving.insert(name)
+        let connection = NWConnection(to: endpoint, using: .tcp)
+        connection.stateUpdateHandler = { [weak self] state in
+            Task { @MainActor in
+                guard let self else { connection.cancel(); return }
+                switch state {
+                case .ready:
+                    if case .hostPort(let host, _) = connection.currentPath?.remoteEndpoint {
+                        let address = "\(host)".split(separator: "%").first.map(String.init) ?? "\(host)"
+                        self.resolvedAddresses[name] = address
+                        StreamingLog.record("discovery resolved \(name) -> \(address)")
+                        self.refreshLog()
+                        self.discovery = .found(self.discoveredHosts)
+                        if self.selectedAddress == name { self.selectedAddress = address }
+                    }
+                    self.resolving.remove(name)
+                    connection.cancel()
+                case .failed, .cancelled:
+                    self.resolving.remove(name)
+                    connection.cancel()
+                default: break
+                }
+            }
+        }
+        connection.start(queue: .main)
     }
 
     private func refreshOnlineFlags() {
@@ -184,7 +226,8 @@ public final class StreamingCore: ObservableObject {
             return
         }
         let paired = Set(defaults.stringArray(forKey: Self.pairedHostsKey) ?? [])
-        let host = StreamingHost(address: selectedAddress, isPaired: paired.contains(selectedAddress),
+        let connectAddress = resolvedAddresses[selectedAddress] ?? selectedAddress
+        let host = StreamingHost(address: connectAddress, name: selectedAddress, isPaired: paired.contains(selectedAddress),
                                  isOnline: discoveredNames.contains(selectedAddress))
         exitState = .none
         lastDisconnect = nil
