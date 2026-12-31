@@ -62,6 +62,12 @@ import NXCore
     /// status line for the card. The build page is tvOS only; there is no iOS client target.
     @Published package private(set) var appleTVs: [AppleDevice] = []
     @Published package private(set) var appleTVStatus: String?
+    /// Xcode signing teams on this Mac and the one the tvOS build signs with, picked on the
+    /// build page. Same defaults key as the iOS install card, so both builds share the pick.
+    @Published package private(set) var signingTeams: [SigningTeam] = []
+    @Published package var signingTeam: String {
+        didSet { UserDefaults.standard.set(signingTeam, forKey: "signingTeam") }
+    }
     /// The external install's web account, typed in the card and kept in the Keychain.
     @Published package var username = SunshineCredentials.defaultUsername
     @Published package var password = SunshineCredentials.defaultPassword
@@ -90,6 +96,7 @@ import NXCore
         self.launcherPath = launcherPath
         self.openURL = openURL
         displayMode = StreamDisplayMode(rawValue: UserDefaults.standard.string(forKey: "stream.displayMode") ?? "") ?? .auto
+        signingTeam = UserDefaults.standard.string(forKey: "signingTeam") ?? ""
         if let saved = credentials.load(managed: false) {
             username = saved.username
             password = saved.password
@@ -539,8 +546,13 @@ import NXCore
     package func refreshAppleTVs() {
         Task.detached {
             let devices = DeviceTools.pairedDevices()
+            let teams = DeviceTools.teams()
             await MainActor.run {
                 self.appleTVs = devices.filter { $0.platform == "tvOS" }
+                self.signingTeams = teams
+                if !teams.isEmpty && !teams.contains(where: { $0.id == self.signingTeam }) {
+                    self.signingTeam = teams[0].id
+                }
             }
         }
     }
@@ -576,7 +588,7 @@ import NXCore
         // The page's selection wins; only fall back to the first device when none was picked.
         let deviceID = selectedDeviceID ?? appleTVs.first?.id
         Task.detached {
-            let status = Self.performAppleTVBuildInstall(deviceID: deviceID)
+            let status = Self.performAppleTVBuildInstall(deviceID: deviceID, team: self.signingTeam)
             await MainActor.run {
                 self.appleTVStatus = status
                 self.busy = false
@@ -584,7 +596,7 @@ import NXCore
         }
     }
 
-    private nonisolated static func performAppleTVBuildInstall(deviceID: String?) -> String {
+    private nonisolated static func performAppleTVBuildInstall(deviceID: String?, team pickedTeam: String) -> String {
         guard let deviceID,
               DeviceTools.pairedDevices().contains(where: { $0.id == deviceID && $0.platform == "tvOS" }) else {
             return "no-device"
@@ -594,9 +606,10 @@ import NXCore
         guard FileManager.default.fileExists(atPath: source + "/Package.swift") else {
             return "no-source"
         }
-        // Signing team: the one picked for iOS installs, else the first team
-        // Xcode/the keychain knows (DeviceTools.teams, as the install card).
-        let picked = UserDefaults.standard.string(forKey: "signingTeam") ?? ""
+        // Signing team: the one picked on the build page (shared with iOS installs
+        // through the same defaults key), else the first team Xcode/the keychain knows.
+        let picked = pickedTeam.isEmpty
+            ? (UserDefaults.standard.string(forKey: "signingTeam") ?? "") : pickedTeam
         let team = picked.range(of: "^[A-Z0-9]{10}$", options: .regularExpression) != nil
             ? picked : (DeviceTools.teams().first?.id ?? "")
         guard !team.isEmpty else { return "sign-failed: no Xcode signing team on this Mac" }

@@ -10,9 +10,8 @@ import NXModel
 ///
 /// The page presents the build as a small state machine derived from what the store exposes
 /// today (`busy` plus the `appleTVStatus` code): idle, building, built but waiting on signing,
-/// and failure with its reason and a retry. Signing team/certificate and Developer Mode state
-/// have no store interface yet, so those rows say so instead of guessing (see the interface
-/// list in the streaming UI audit).
+/// and failure with its reason and a retry. The signing team is picked on the page (shared with the iOS install card);
+/// Developer Mode state has no store interface yet, so that row says so instead of guessing.
 package struct AppleTVBuildView: View {
     @ObservedObject var store: SunshineStore
     @EnvironmentObject var loc: Localizer
@@ -67,6 +66,7 @@ package struct AppleTVBuildView: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             devicesBox
+            signingTeamBox
             prerequisitesBox
             progressBox
             resultRow
@@ -78,7 +78,7 @@ package struct AppleTVBuildView: View {
                 Button(loc.t(isFailure ? "stream.appleTVRetry" : "stream.appleTVBuild")) {
                     store.buildInstallAppleTV(deviceID: selectedDeviceID)
                 }
-                .disabled(store.busy || selectedDevice == nil)
+                .disabled(store.busy || selectedDevice == nil || store.signingTeam.isEmpty)
                 .keyboardShortcut(.defaultAction)
             }
         }
@@ -149,6 +149,42 @@ package struct AppleTVBuildView: View {
         return device.model.isEmpty ? state : device.model + " · " + state
     }
 
+    // MARK: Signing team
+
+    /// The Xcode team the tvOS build signs with, picked here instead of silently taking
+    /// the first one. Shares the iOS install card's pick (same defaults key in the store).
+    private var signingTeamBox: some View {
+        GroupBox(loc.t("dev.team")) {
+            if store.signingTeams.isEmpty {
+                Text(loc.t("flow.signingRequired"))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text(loc.t("stream.appleTVSigning"))
+                        Spacer()
+                        LauncherDropdown(
+                            options: store.signingTeams.map {
+                                (value: $0.id, label: $0.label(personalTeam: loc.t("dev.personalTeam")))
+                            },
+                            selection: store.signingTeam,
+                            label: loc.t("dev.team")) { store.signingTeam = $0 }
+                            .disabled(store.busy)
+                    }
+                    if store.signingTeams.first(where: { $0.id == store.signingTeam })?.hasCertificate == false {
+                        Text(loc.t("dev.teamNoCert"))
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
     // MARK: Prerequisites (pairing, Developer Mode, signing)
 
     private var prerequisitesBox: some View {
@@ -163,10 +199,13 @@ package struct AppleTVBuildView: View {
                           state: .unknown,
                           detail: loc.t("stream.appleTVDeveloperModeHint"))
                 prereqRow(title: loc.t("stream.appleTVSigning"),
-                          state: phase == .needsSigning ? .missing : .unknown,
+                          state: phase == .needsSigning || store.signingTeam.isEmpty ? .missing : .ready,
                           detail: phase == .needsSigning
                               ? loc.t("stream.appleTVSigningMissing")
-                              : loc.t("stream.appleTVSigningHint"))
+                              : store.signingTeam.isEmpty
+                                  ? loc.t("flow.signingRequired")
+                                  : store.signingTeams.first { $0.id == store.signingTeam }?
+                                        .label(personalTeam: loc.t("dev.personalTeam")) ?? store.signingTeam)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
