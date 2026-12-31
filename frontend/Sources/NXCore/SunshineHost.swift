@@ -37,6 +37,13 @@ package protocol SunshineHosting: Sendable {
     /// Starts Sunshine.app through LaunchServices, so macOS attributes its screen-recording and
     /// local-network permissions to Sunshine itself. Throws when the launch is refused.
     func start(path: String) throws
+    /// The copy start() will actually launch for this path. Logged by
+    /// the store: device logs showed the nested bundle path while the
+    /// process ran translocated, so which copy launched (stable copy
+    /// vs nested fallback, whose TCC identity is the ad-hoc launcher
+    /// and whose screen-recording grant dies every rebuild, capturing
+    /// black) was invisible.
+    func launchPath(for path: String) -> String
     /// Ends every Sunshine process, escalating to SIGKILL when SIGTERM is
     /// ignored or its shutdown hangs. True when no Sunshine process remains
     /// (none running counts); false means it is still alive and callers must
@@ -50,6 +57,10 @@ package protocol SunshineHosting: Sendable {
     /// Sets Sunshine's web username and password (`sunshine --creds`). Sunshine must not be running:
     /// it reads its credentials at start. False when the command fails.
     func setCredentials(path: String, username: String, password: String) -> Bool
+}
+
+package extension SunshineHosting {
+    func launchPath(for path: String) -> String { path }
 }
 
 package struct SystemSunshineHost: SunshineHosting {
@@ -453,10 +464,16 @@ package struct SunshinePermissions: Equatable, Sendable {
         let audioDenied = (lower.contains("system audio") || lower.contains("audio capture"))
             && (lower.contains("denied") || lower.contains("permission"))
             && !lower.contains("audio capture initialized")
-        let ready = lower.contains("testing for available encoders")
-            || lower.contains("configuration ui available")
-            || lower.contains("sunshine is ready")
-            || lower.contains("found encoder")
+        // Encoder testing alone proves nothing about capture: Sunshine
+        // runs it at startup even when platform init failed on capture
+        // permission. Granted needs a display detected and an encoder
+        // found in the same start segment, with no denial line.
+        let ready = (lower.contains("detected display")
+                || lower.contains("available display devices")
+                || lower.contains("configuring selected display"))
+            && (lower.contains("found h.264 encoder")
+                || lower.contains("found hevc encoder")
+                || lower.contains("found encoder"))
         let screen: SunshinePermission = screenDenied ? .denied
             : (running && ready ? .granted : .unknown)
         let audio: SunshinePermission = audioDenied ? .denied

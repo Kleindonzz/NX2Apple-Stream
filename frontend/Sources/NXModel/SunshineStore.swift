@@ -123,7 +123,7 @@ import NXCore
         var parts = ["== Launcher events =="]
         parts += logEvents.isEmpty ? ["(none yet)"] : logEvents
         if let sunshineTail {
-            let tailLines = sunshineTail.split(separator: "\n").suffix(120)
+            let tailLines = sunshineTail.split(separator: "\n").suffix(300)
             parts += ["", "== Sunshine log (tail) =="]
             parts += tailLines.isEmpty ? ["(no Sunshine log found)"] : tailLines.map(String.init)
         }
@@ -318,7 +318,7 @@ import NXCore
             let refused = outcome.refused
             if host.isBundled(path: path) { credentials.save(.defaultManaged) }
             startFailed = refused
-            recordLog("start Sunshine path=\(path) refused=\(refused) credentialsSet=\(outcome.credentialsSet.map(String.init(describing:)) ?? "n/a")")
+            recordLog("start Sunshine path=\(path) launch=\(host.launchPath(for: path)) refused=\(refused) credentialsSet=\(outcome.credentialsSet.map(String.init(describing:)) ?? "n/a")")
             await settle(untilRunning: !refused)
             if !refused {
                 if let saved = storedCredentials(for: path) {

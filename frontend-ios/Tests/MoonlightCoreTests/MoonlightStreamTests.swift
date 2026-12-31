@@ -28,6 +28,26 @@ final class MoonlightStreamTests: XCTestCase {
         XCTAssertFalse(MoonlightStreamSession.isParameterSetNAL(Data([19 << 1]), videoFormat: 0x100))
     }
 
+    func testLengthPrefixedAnnexBKeepsTrailingBytes() {
+        // moonlight-ios conversion: 00 00 01 starts only, trailing zero
+        // bytes stay on the NAL, 00 00 00 01 leaves one zero behind.
+        let data = Data([0, 0, 1, 0x26, 0x01, 0, 0, 0, 1, 0x02, 0x01, 0])
+        XCTAssertEqual(MoonlightStreamSession.lengthPrefixedAnnexB(data),
+                       Data([0, 0, 0, 3, 0x26, 0x01, 0,
+                             0, 0, 0, 3, 0x02, 0x01, 0]))
+        XCTAssertEqual(MoonlightStreamSession.lengthPrefixedAnnexB(Data([0x65, 1])),
+                       Data([0x65, 1]))
+    }
+
+    func testParameterSetPayloadKeepsTrailingBytes() {
+        XCTAssertEqual(MoonlightStreamSession.parameterSetPayload(
+            in: Data([0, 0, 0, 1, 0x42, 0x01, 0])),
+            Data([0x42, 0x01, 0]))
+        XCTAssertEqual(MoonlightStreamSession.parameterSetPayload(
+            in: Data([0, 0, 1, 0x42, 0x01])),
+            Data([0x42, 0x01]))
+    }
+
     func testLaunchReplyParsing() {
         let ok = Data("<root status_code=\"200\"><gamesession>1</gamesession><sessionUrl0>rtsp://192.168.1.10:48010</sessionUrl0></root>".utf8)
         XCTAssertEqual(MoonlightXML.parseLaunchSessionUrl(ok),

@@ -43,6 +43,8 @@ public final class MoonlightStreamSession: @unchecked Sendable {
     private var audioPlayer: AVAudioPlayerNode?
     private var opusDecoder: OpaquePointer?
     private var submittedFrames = 0
+    private var submittedBytes = 0
+    private var firstPresentationTimeUs: UInt64?
     private var opusChannels: Int32 = 2
     private var opusSamplesPerFrame: Int32 = 240
     private var displayLink: CADisplayLink?
@@ -355,6 +357,8 @@ public final class MoonlightStreamSession: @unchecked Sendable {
                             redrawRate: Int32) -> Int32 {
         self.videoFormat = videoFormat
         submittedFrames = 0
+        submittedBytes = 0
+        firstPresentationTimeUs = nil
         formatDescription = nil
         parameterSets = [:]
         attachedSuperlayer = nil
@@ -445,19 +449,21 @@ public final class MoonlightStreamSession: @unchecked Sendable {
                 let bytes = Data(bytes: data, count: Int(buffer.length))
                 switch buffer.bufferType {
                 case 0x01, 0x02, 0x03:   // SPS / PPS / VPS
+                    // Raw parameter set minus its start code, trailing
+                    // bytes kept, exactly as moonlight-ios passes
+                    // entry->data + startLen with length - startLen.
                     parameterSets[buffer.bufferType] =
-                        Self.firstNALPayload(in: bytes) ?? bytes
+                        Self.parameterSetPayload(in: bytes)
                 default:                 // BUFFER_TYPE_PICDATA
                     sawPictureData = true
-                    // Every PICDATA NAL goes in length-prefixed, parameter
-                    // sets and AUD/SEI included, exactly as moonlight-ios
-                    // converts the Annex B unit. Filtering parameter sets
-                    // out was a deviation with no upside.
-                    for nal in Self.nalPayloads(in: bytes) {
-                        var length = UInt32(nal.count).bigEndian
-                        withUnsafeBytes(of: &length) { sampleData.append(contentsOf: $0) }
-                        sampleData.append(nal)
-                    }
+                    // Byte-for-byte moonlight-ios Annex B conversion:
+                    // scan for 00 00 01, length-prefix each NAL with
+                    // everything up to the next start code, trailing
+                    // zero bytes included. Our splitter stripped
+                    // trailing zeros and treated 00 00 00 01 as a
+                    // four-byte code, mutating the bitstream the
+                    // decoder was handed.
+                    sampleData.append(Self.lengthPrefixedAnnexB(bytes))
                 }
             }
             entry = buffer.next
@@ -504,13 +510,21 @@ public final class MoonlightStreamSession: @unchecked Sendable {
         }
         guard blockStatus == noErr, let blockBuffer else { return -1 }
 
-        // PTS from the decode unit (moonlight-ios: CMTimeMake(
-        // du->presentationTimeUs, 1000000), duration invalid), not the host
-        // clock: host-clock PTS against the layer's own timeline put every
-        // frame far in the future, so nothing ever presented.
+        // PTS from the decode unit, rebased to the first submitted
+        // frame. presentationTimeUs derives from the host RTP timestamp,
+        // whose epoch is the host's clock, not this layer's: handed over
+        // raw, every frame can sit far in the layer's future and never
+        // present while status reads rendering and ready reads true
+        // (the device black screen at 1500 submitted frames). Rebasing
+        // keeps frame spacing and drops the foreign epoch.
+        if firstPresentationTimeUs == nil {
+            firstPresentationTimeUs = unit.presentationTimeUs
+        }
+        let rebasedUs = unit.presentationTimeUs >= (firstPresentationTimeUs ?? 0)
+            ? unit.presentationTimeUs - (firstPresentationTimeUs ?? 0) : 0
         var timing = CMSampleTimingInfo(
             duration: .invalid,
-            presentationTimeStamp: CMTime(value: CMTimeValue(unit.presentationTimeUs),
+            presentationTimeStamp: CMTime(value: CMTimeValue(rebasedUs),
                                           timescale: 1_000_000),
             decodeTimeStamp: .invalid)
         var sampleBuffer: CMSampleBuffer?
@@ -521,14 +535,24 @@ public final class MoonlightStreamSession: @unchecked Sendable {
             sampleSizeEntryCount: 0, sampleSizeArray: nil,
             sampleBufferOut: &sampleBuffer)
         guard sampleStatus == noErr, let sampleBuffer else { return -1 }
-        // No DisplayImmediately attachment (moonlight-ios sets none): with
-        // no controlTimebase the layer presents enqueued buffers itself.
+        // Live stream: present on enqueue, do not let the layer schedule
+        // against a timeline nobody here controls. This is the one
+        // deliberate deviation from moonlight-ios, whose layer is in
+        // the hierarchy from connection start; ours is embedded by
+        // SwiftUI only once the phase flips to inLibrary, and frames
+        // enqueued around that transition presented black.
+        if let attachments = CMSampleBufferGetSampleAttachmentsArray(
+            sampleBuffer, createIfNecessary: true) as? [NSMutableDictionary],
+           let first = attachments.first {
+            first[kCMSampleAttachmentKey_DisplayImmediately] = true
+        }
         displayLayer.enqueue(sampleBuffer)
         if unit.frameType == 0x01 { displayLayer.isHidden = false }
         submittedFrames += 1
+        submittedBytes += sampleData.count
         if submittedFrames == 1 || submittedFrames % 300 == 0 {
             let dimensions = CMVideoFormatDescriptionGetDimensions(formatDescription)
-            StreamingLog.record("video frame \(submittedFrames) submitted idr=\(unit.frameType == 0x01) layerStatus=\(displayLayer.status.rawValue) ready=\(displayLayer.isReadyForMoreMediaData) hidden=\(displayLayer.isHidden) frame=\(Int(displayLayer.frame.width))x\(Int(displayLayer.frame.height)) bounds=\(Int(displayLayer.bounds.width))x\(Int(displayLayer.bounds.height)) ptsUs=\(unit.presentationTimeUs) bytes=\(sampleData.count) video=\(dimensions.width)x\(dimensions.height)")
+            StreamingLog.record("video frame \(submittedFrames) submitted idr=\(unit.frameType == 0x01) layerStatus=\(displayLayer.status.rawValue) ready=\(displayLayer.isReadyForMoreMediaData) hidden=\(displayLayer.isHidden) frame=\(Int(displayLayer.frame.width))x\(Int(displayLayer.frame.height)) bounds=\(Int(displayLayer.bounds.width))x\(Int(displayLayer.bounds.height)) ptsUs=\(unit.presentationTimeUs) rebasedUs=\(rebasedUs) bytes=\(sampleData.count) avgBytes=\(submittedBytes / max(1, submittedFrames)) video=\(dimensions.width)x\(dimensions.height)")
         }
         return 0
     }
@@ -673,6 +697,50 @@ public final class MoonlightStreamSession: @unchecked Sendable {
 
     public static func firstNALPayload(in data: Data) -> Data? {
         nalPayloads(in: data).first
+    }
+
+    /// Parameter-set entry minus its Annex B start code (3 or 4 bytes),
+    /// trailing bytes kept (moonlight-ios startLen logic).
+    public static func parameterSetPayload(in data: Data) -> Data {
+        let bytes = [UInt8](data)
+        if bytes.count >= 4, bytes[0] == 0, bytes[1] == 0,
+           bytes[2] == 0, bytes[3] == 1 {
+            return Data(bytes[4...])
+        }
+        if bytes.count >= 3, bytes[0] == 0, bytes[1] == 0, bytes[2] == 1 {
+            return Data(bytes[3...])
+        }
+        return data
+    }
+
+    /// Annex B to length-prefixed exactly as moonlight-ios
+    /// updateAnnexBBufferForRange: find 00 00 01 starts, each NAL is
+    /// everything from after its start code to the next start code
+    /// (a 00 00 00 01 sequence therefore leaves one leading zero byte
+    /// on the previous NAL, as upstream does), 4-byte big-endian
+    /// length prefix in front. No start code: data unchanged.
+    public static func lengthPrefixedAnnexB(_ data: Data) -> Data {
+        let bytes = [UInt8](data)
+        var starts: [Int] = []
+        var index = 0
+        while index + 2 < bytes.count {
+            if bytes[index] == 0, bytes[index + 1] == 0, bytes[index + 2] == 1 {
+                starts.append(index)
+                index += 3
+            } else {
+                index += 1
+            }
+        }
+        guard !starts.isEmpty else { return data }
+        var out = Data()
+        for (position, start) in starts.enumerated() {
+            let end = position + 1 < starts.count ? starts[position + 1] : bytes.count
+            let payload = bytes[(start + 3)..<end]
+            var length = UInt32(payload.count).bigEndian
+            withUnsafeBytes(of: &length) { out.append(contentsOf: $0) }
+            out.append(contentsOf: payload)
+        }
+        return out
     }
 
     /// SPS/PPS (H.264 types 7/8) and VPS/SPS/PPS (HEVC types 32/33/34) ride
