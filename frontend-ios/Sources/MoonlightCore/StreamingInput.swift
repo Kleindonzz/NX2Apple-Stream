@@ -25,6 +25,26 @@ public struct StreamingControllerState: Equatable, Sendable {
     /// `buttonFlags` itself stays label-based, so the keyboard fallback
     /// and logs keep naming the button the player pressed.
     public var swapABXY: Bool = false
+    /// Limelight controller type (LI_CTYPE_*): unknown 0, Xbox 1, PS 2,
+    /// Nintendo 3. Reported in the arrival event so the host emulates
+    /// the right pad (moonlight-ios reportControllerArrival).
+    public var controllerType: UInt8 = 0
+    /// LI_CCAP_* capabilities actually implemented: analog triggers
+    /// only. Rumble/gyro/battery are not claimed until their callbacks
+    /// and events exist (moonlight-ios claims only what it wires).
+    public var capabilities: UInt16 = 0x01
+    /// Buttons this pad physically has (Limelight flags), for arrival.
+    public var supportedButtonFlags: Int32 = Button.allStandard
+
+    public static func controllerType(productCategory: String,
+                                      vendorName: String? = nil) -> UInt8 {
+        let text = (productCategory + " " + (vendorName ?? "")).lowercased()
+        if isNintendoLayout(productCategory: productCategory, vendorName: vendorName) { return 3 }
+        if text.contains("xbox") { return 1 }
+        if text.contains("dualshock") || text.contains("dualsense")
+            || text.contains("playstation") || text.contains("sony") { return 2 }
+        return 0
+    }
 
     /// Button flags as sent to the host (positional, see `swapABXY`).
     public var wireButtonFlags: Int32 {
@@ -57,7 +77,8 @@ public struct StreamingControllerState: Equatable, Sendable {
         return "buttons=\(buttons.isEmpty ? "none" : buttons.joined(separator: "+")) "
             + "flags=\(buttonFlags) lt=\(leftTrigger) rt=\(rightTrigger) "
             + "ls=\(leftStickX),\(leftStickY) rs=\(rightStickX),\(rightStickY) "
-            + "mask=\(activeGamepadMask) number=\(controllerNumber) swapABXY=\(swapABXY)"
+            + "mask=\(activeGamepadMask) number=\(controllerNumber) swapABXY=\(swapABXY) "
+            + "type=\(controllerType) caps=\(capabilities)"
     }
 
     /// Names of the buttons set in a Limelight button-flag mask, for logs.
@@ -69,6 +90,7 @@ public struct StreamingControllerState: Equatable, Sendable {
             (Button.back, "Back"), (Button.start, "Start"),
             (Button.up, "Up"), (Button.down, "Down"),
             (Button.left, "Left"), (Button.right, "Right"),
+            (Button.special, "Home"), (Button.misc, "Share"),
         ]
         return table.compactMap { flags & $0.0 != 0 ? $0.1 : nil }
     }
@@ -88,6 +110,11 @@ public struct StreamingControllerState: Equatable, Sendable {
         public static let down: Int32 = 0x0002
         public static let left: Int32 = 0x0004
         public static let right: Int32 = 0x0008
+        public static let special: Int32 = 0x0400
+        public static let misc: Int32 = 0x200000
+        public static let allStandard: Int32 =
+            a | b | x | y | leftBumper | rightBumper | leftStick | rightStick
+            | back | start | up | down | left | right
     }
 }
 

@@ -650,6 +650,10 @@ public struct StreamingView: View {
                 if pad.rightThumbstickButton?.isPressed == true { flags |= StreamingControllerState.Button.rightStick }
                 if pad.buttonMenu.isPressed { flags |= StreamingControllerState.Button.start }
                 if pad.buttonOptions?.isPressed == true { flags |= StreamingControllerState.Button.back }
+                if pad.buttonHome?.isPressed == true { flags |= StreamingControllerState.Button.special }
+                if controller.physicalInputProfile.buttons[GCInputButtonShare]?.isPressed == true {
+                    flags |= StreamingControllerState.Button.misc
+                }
                 if pad.dpad.up.isPressed { flags |= StreamingControllerState.Button.up }
                 if pad.dpad.down.isPressed { flags |= StreamingControllerState.Button.down }
                 if pad.dpad.left.isPressed { flags |= StreamingControllerState.Button.left }
@@ -658,6 +662,15 @@ public struct StreamingView: View {
                 state.swapABXY = StreamingControllerState.isNintendoLayout(
                     productCategory: controller.productCategory,
                     vendorName: controller.vendorName)
+                state.controllerType = StreamingControllerState.controllerType(
+                    productCategory: controller.productCategory,
+                    vendorName: controller.vendorName)
+                var supported = StreamingControllerState.Button.allStandard
+                if pad.buttonHome != nil { supported |= StreamingControllerState.Button.special }
+                if controller.physicalInputProfile.buttons[GCInputButtonShare] != nil {
+                    supported |= StreamingControllerState.Button.misc
+                }
+                state.supportedButtonFlags = supported
                 state.leftTrigger = UInt8(min(255, max(0, pad.leftTrigger.value * 255)))
                 state.rightTrigger = UInt8(min(255, max(0, pad.rightTrigger.value * 255)))
                 state.leftStickX = Int16(min(32767, max(-32768, pad.leftThumbstick.xAxis.value * 32767)))

@@ -22,5 +22,11 @@ cleanup and IPv6-mapped address matching, translated Rust -> Swift in
 frontend/Sources/NXCore/SunshineHost.swift and
 frontend/Sources/NXModel/SunshineStore.swift. OpenXMB
 (https://github.com/phenom64/OpenXMB, GPL-3.0) was used as a reference
-for launcher-embedded Sunshine PIN submission. GPL-3.0 license text:
+for launcher-embedded Sunshine PIN submission. Controller input
+reporting (arrival event with type/supported buttons/capabilities,
+Home/Share flags, ABXY swap) follows moonlight-ios
+(https://github.com/moonlight-stream/moonlight-ios, GPL-3.0)
+Limelight/Input/ControllerSupport.m, reimplemented in Swift in
+frontend-ios/Sources/MoonlightCore/StreamingInput.swift,
+MoonlightStream.swift and ShellUI/StreamingView.swift. GPL-3.0 license text:
 https://www.gnu.org/licenses/gpl-3.0.txt

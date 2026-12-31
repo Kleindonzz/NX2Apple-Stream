@@ -32,6 +32,10 @@ public final class MoonlightStreamSession: @unchecked Sendable {
     private var started = false
     private var stopped = false
     private var heldKeyboardKeys: Set<Int16> = []
+    /// Arrival signature last accepted by the host (number/mask/type/
+    /// supported/caps); nil until LiSendControllerArrivalEvent succeeds.
+    private var reportedArrival: String?
+    private var loggedArrivalFailure = false
 
     #if os(iOS) || os(tvOS)
     /// Hardware decode surface the streaming page embeds while inLibrary.
@@ -274,6 +278,7 @@ public final class MoonlightStreamSession: @unchecked Sendable {
             stopped = true
             return value
         }
+        lock.withLock { reportedArrival = nil; loggedArrivalFailure = false }
         for key in lock.withLock({ () -> Set<Int16> in
             let held = heldKeyboardKeys
             heldKeyboardKeys = []
@@ -299,10 +304,49 @@ public final class MoonlightStreamSession: @unchecked Sendable {
     public func sendController(_ state: StreamingControllerState) {
         #if os(iOS) || os(tvOS)
         guard isStarted else { return }
-        _ = LiSendMultiControllerEvent(state.controllerNumber, state.activeGamepadMask,
-                                       state.wireButtonFlags, state.leftTrigger, state.rightTrigger,
-                                       state.leftStickX, state.leftStickY,
-                                       state.rightStickX, state.rightStickY)
+        // Controller arrival first (moonlight-ios reportControllerArrival,
+        // GPL-3.0): without it the host never learns the pad's type,
+        // supported buttons or capabilities and may not create/emulate
+        // a gamepad at all -- multi-controller packets alone are the
+        // legacy path Limelight.h tells clients to prefer arrival over.
+        // Retry until accepted (fails while the connection is still
+        // coming up); re-report when identity/mask changes. Removal
+        // (mask 0) goes straight through as an empty multi event.
+        var arrivalOK = state.activeGamepadMask == 0
+        if !arrivalOK {
+            let signature = "\(state.controllerNumber)/\(state.activeGamepadMask)/"
+                + "\(state.controllerType)/\(state.supportedButtonFlags)/\(state.capabilities)"
+            if lock.withLock({ reportedArrival }) == signature {
+                arrivalOK = true
+            } else {
+                let result = LiSendControllerArrivalEvent(
+                    state.controllerNumber, state.activeGamepadMask,
+                    state.controllerType, UInt32(bitPattern: state.supportedButtonFlags),
+                    state.capabilities)
+                if result == 0 {
+                    arrivalOK = true
+                    lock.withLock { reportedArrival = signature; loggedArrivalFailure = false }
+                    StreamingLog.record(
+                        "controller arrival reported number=\(state.controllerNumber) "
+                        + "mask=\(state.activeGamepadMask) type=\(state.controllerType) "
+                        + "supported=\(state.supportedButtonFlags) caps=\(state.capabilities)")
+                } else if lock.withLock({ () -> Bool in
+                    let logged = loggedArrivalFailure
+                    loggedArrivalFailure = true
+                    return logged
+                }) == false {
+                    StreamingLog.record("controller arrival failed result=\(result), retrying")
+                }
+            }
+        } else {
+            lock.withLock { reportedArrival = nil }
+        }
+        if arrivalOK {
+            _ = LiSendMultiControllerEvent(state.controllerNumber, state.activeGamepadMask,
+                                           state.wireButtonFlags, state.leftTrigger, state.rightTrigger,
+                                           state.leftStickX, state.leftStickY,
+                                           state.rightStickX, state.rightStickY)
+        }
         // Keyboard fallback (see StreamingControllerKeyboard): macOS
         // Sunshine has no virtual gamepad without the licensed Virtual
         // HID Broker, so pad packets alone cannot move the launcher.

@@ -198,4 +198,24 @@ final class MoonlightStreamTests: XCTestCase {
         XCTAssertTrue(state.logSummary.contains("lt=200"))
         XCTAssertTrue(state.logSummary.contains("ls=-1234,0"))
     }
+
+    func testControllerArrivalIdentity() {
+        XCTAssertEqual(StreamingControllerState.controllerType(
+            productCategory: "Nintendo Switch Pro Controller"), 3)
+        XCTAssertEqual(StreamingControllerState.controllerType(
+            productCategory: "Xbox One"), 1)
+        XCTAssertEqual(StreamingControllerState.controllerType(
+            productCategory: "DualSense"), 2)
+        XCTAssertEqual(StreamingControllerState.controllerType(
+            productCategory: "MFi"), 0)
+        let state = StreamingControllerState()
+        XCTAssertEqual(state.capabilities, 0x01)
+        XCTAssertTrue(state.supportedButtonFlags
+            & StreamingControllerState.Button.a != 0)
+        XCTAssertEqual(
+            StreamingControllerState.buttonNames(
+                for: StreamingControllerState.Button.special
+                    | StreamingControllerState.Button.misc),
+            ["Home", "Share"])
+    }
 }
