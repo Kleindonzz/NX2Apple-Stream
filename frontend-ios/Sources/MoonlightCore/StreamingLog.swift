@@ -14,7 +14,7 @@ import Darwin
 /// fatal signals leave a last line. PINs, certificates and credentials are
 /// never recorded. The file rotates at 8 MB to `runtime.log.1`; the
 /// in-memory ring (2000 lines) backs the streaming page's log view, and
-/// clearing that view never erases the file.
+/// clearing that view never erases the file (`clearAll` does, on request).
 public enum StreamingLog {
     /// Lock-guarded storage. `@unchecked Sendable` is sound here: every
     /// access happens under `lock`.
@@ -87,13 +87,33 @@ public enum StreamingLog {
         let size = (try? handle.seekToEnd()) ?? 0
         let start = size > UInt64(maxBytes) ? size - UInt64(maxBytes) : 0
         try? handle.seek(toOffset: start)
-        let data = (try? handle.readToEnd()) ?? Data()
+        var data = (try? handle.readToEnd()) ?? Data()
+        if start > 0, let newline = data.firstIndex(of: UInt8(ascii: "\n")) {
+            // The cut lands mid-line (and possibly mid-character): drop the
+            // partial first line instead of showing a garbled fragment.
+            data = data[data.index(after: newline)...]
+        }
         return String(decoding: data, as: UTF8.self)
     }
 
     /// Clears only the in-memory view; the file keeps everything.
     public static func clear() {
         storage.lock.withLock { storage.lines.removeAll() }
+    }
+
+    /// Erases the in-memory copy and truncates the log file, for capturing
+    /// a fresh reproduction from an empty log. The rotated `runtime.log.1`
+    /// is left alone. Callers confirm with the user first.
+    public static func clearAll() {
+        install()
+        storage.lock.withLock {
+            storage.lines.removeAll()
+            if let handle = storage.handle {
+                try? handle.truncate(atOffset: 0)
+                try? handle.seek(toOffset: 0)
+            }
+            storage.bytesWritten = 0
+        }
     }
 
     // MARK: - File
