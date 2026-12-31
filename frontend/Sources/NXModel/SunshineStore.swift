@@ -113,9 +113,10 @@ import NXCore
     }
 
     package func recordLog(_ message: String) {
+        RuntimeLog.record(message)   // persisted whole, start to exit
         let stamp = DateFormatter.localizedString(from: Date(), dateStyle: .none, timeStyle: .medium)
         logEvents.append("[\(stamp)] \(message)")
-        if logEvents.count > 200 { logEvents.removeFirst(logEvents.count - 200) }
+        if logEvents.count > 2000 { logEvents.removeFirst(logEvents.count - 2000) }
         rebuildRuntimeLog(sunshineTail: nil)
     }
 
@@ -127,6 +128,9 @@ import NXCore
     private func rebuildRuntimeLog(sunshineTail: String?) {
         var parts = ["== Launcher events =="]
         parts += logEvents.isEmpty ? ["(none yet)"] : logEvents
+        parts += ["", "== Runtime log file (\(RuntimeLog.filePath ?? "unavailable")) =="]
+        let fileTail = RuntimeLog.fileTail()
+        parts += fileTail.isEmpty ? ["(empty)"] : [fileTail]
         if let sunshineTail {
             let tailLines = sunshineTail.split(separator: "\n").suffix(300)
             parts += ["", "== Sunshine log (tail) =="]

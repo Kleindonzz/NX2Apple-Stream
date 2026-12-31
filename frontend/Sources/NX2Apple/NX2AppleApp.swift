@@ -7,6 +7,7 @@ import NXLauncher
 @main
 enum Entry {
     static func main() {
+        RuntimeLog.install()   // full runtime log from process start to exit
         if CommandLine.arguments.contains("--install-shell") {
             exit(ShellCLI.run(Array(CommandLine.arguments.dropFirst())))
         }

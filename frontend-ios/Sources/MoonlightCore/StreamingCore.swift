@@ -69,6 +69,7 @@ public final class StreamingCore: ObservableObject {
 
     public init(transport: MoonlightTransport = LimelightTransport(),   // real server-info, pairing, applist/launch and decode/render/audio/input
                 defaults: UserDefaults = .standard) {
+        StreamingLog.install()   // full runtime log from process start to exit
         self.transport = transport
         self.defaults = defaults
         let loadedSettings = defaults.data(forKey: Self.settingsKey)
@@ -295,8 +296,14 @@ public final class StreamingCore: ObservableObject {
         }
     }
 
-    /// Re-reads the log buffer into the published property the page shows.
-    public func refreshLog() { runtimeLog = StreamingLog.snapshot() }
+    /// Re-reads the log into the published property the page shows: the
+    /// persisted file tail (whole story, previous sessions included) with
+    /// its path, falling back to the in-memory buffer.
+    public func refreshLog() {
+        let tail = StreamingLog.fileTail()
+        runtimeLog = tail.isEmpty ? StreamingLog.snapshot()
+            : "log file: \(StreamingLog.filePath ?? "unavailable")\n" + tail
+    }
 
     public func clearLog() {
         StreamingLog.clear()

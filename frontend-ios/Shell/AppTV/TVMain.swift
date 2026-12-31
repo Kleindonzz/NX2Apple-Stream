@@ -1,5 +1,6 @@
 import SwiftUI
 import ShellUI
+import MoonlightCore
 
 /// Apple TV launcher (first version): the same frontend-ios shell package as the iOS shared
 /// launcher, extended to tvOS. It opens on the streaming page: connect to the Mac and go
@@ -8,6 +9,7 @@ import ShellUI
 /// only; Moonlight protocol integration is shared with the iOS launcher work.
 @main
 struct DmShellTVApp: App {
+    init() { StreamingLog.install() }   // full runtime log from process start to exit
     var body: some Scene {
         WindowGroup {
             StreamingView()

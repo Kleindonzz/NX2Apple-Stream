@@ -1,0 +1,206 @@
+import Foundation
+#if canImport(Darwin)
+import Darwin
+#endif
+
+/// Full runtime log for the Mac launcher, from process start to exit:
+/// persisted to `~/Library/Application Support/NX2Apple/Logs/runtime.log`
+/// so everything (launcher events forwarded by the stores, stdout/stderr,
+/// NSLog, lifecycle, uncaught exceptions, fatal signals) can be read whole
+/// after the app closes instead of vanishing with the in-memory buffers.
+/// stdout/stderr are tee'd into the file while still reaching their
+/// original destination, so terminal runs keep their output. The file
+/// rotates at 8 MB to `runtime.log.1`. Credentials are never recorded:
+/// callers log outcomes, not secrets.
+package enum RuntimeLog {
+    /// Lock-guarded storage. `@unchecked Sendable` is sound here: every
+    /// access happens under `lock`.
+    private final class Storage: @unchecked Sendable {
+        let lock = NSLock()
+        var installed = false
+        var handle: FileHandle?
+        var fileURL: URL?
+        var bytesWritten: UInt64 = 0
+        var observers: [NSObjectProtocol] = []
+    }
+
+    private static let storage = Storage()
+    private static let maxFileBytes: UInt64 = 8 * 1024 * 1024
+
+    /// Where the full log lives, for the UI to show/send.
+    package static var filePath: String? {
+        install()
+        return storage.lock.withLock { storage.fileURL?.path }
+    }
+
+    /// Idempotent: opens the file, writes the session header, hooks
+    /// lifecycle/exception/signal/stdout+stderr capture. Called first thing
+    /// from the app entry; first `record` also installs.
+    package static func install() {
+        let first: Bool = storage.lock.withLock {
+            if storage.installed { return false }
+            storage.installed = true
+            if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+                openFileLocked()
+            }
+            return true
+        }
+        guard first else { return }
+        // Tests construct cores/stores directly: no tee, no file writes.
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil { return }
+        let info = Bundle.main.infoDictionary ?? [:]
+        record("session start: \(info["CFBundleIdentifier"] as? String ?? "NX2Apple") "
+            + "\(info["CFBundleShortVersionString"] as? String ?? "?") "
+            + "(\(info["CFBundleVersion"] as? String ?? "?")) "
+            + "os=\(ProcessInfo.processInfo.operatingSystemVersionString) "
+            + "pid=\(ProcessInfo.processInfo.processIdentifier) "
+            + "args=\(CommandLine.arguments.dropFirst().joined(separator: " ")) "
+            + "log=\(storage.lock.withLock { storage.fileURL?.path ?? "unavailable" })")
+        installLifecycleObservers()
+        installExceptionHandler()
+        installSignalHandlers()
+        teeStandardStreams()
+    }
+
+    package static func record(_ message: String) {
+        install()
+        let stamp = DateFormatter.localizedString(from: Date(), dateStyle: .none, timeStyle: .medium)
+        append("[\(stamp)] \(message)\n")
+    }
+
+    /// Tail of the persisted file, for the streaming card's log view.
+    package static func fileTail(maxBytes: Int = 256 * 1024) -> String {
+        install()
+        guard let url = storage.lock.withLock({ storage.fileURL }),
+              let handle = try? FileHandle(forReadingFrom: url) else { return "" }
+        defer { try? handle.close() }
+        let size = (try? handle.seekToEnd()) ?? 0
+        let start = size > UInt64(maxBytes) ? size - UInt64(maxBytes) : 0
+        try? handle.seek(toOffset: start)
+        let data = (try? handle.readToEnd()) ?? Data()
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    // MARK: - File
+
+    private static func append(_ text: String) {
+        storage.lock.withLock { writeLocked(Data(text.utf8)) }
+    }
+
+    private static func openFileLocked() {
+        let fm = FileManager.default
+        guard let support = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+        else { return }
+        let dir = support.appendingPathComponent("NX2Apple/Logs", isDirectory: true)
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appendingPathComponent("runtime.log")
+        if !fm.fileExists(atPath: url.path) { fm.createFile(atPath: url.path, contents: nil) }
+        storage.fileURL = url
+        storage.handle = try? FileHandle(forWritingTo: url)
+        storage.bytesWritten = (try? storage.handle?.seekToEnd()) ?? 0
+        if storage.bytesWritten > maxFileBytes { rotateLocked() }
+    }
+
+    private static func writeLocked(_ data: Data) {
+        guard let handle = storage.handle else { return }
+        try? handle.write(contentsOf: data)
+        storage.bytesWritten += UInt64(data.count)
+        if storage.bytesWritten > maxFileBytes { rotateLocked() }
+    }
+
+    private static func rotateLocked() {
+        guard let url = storage.fileURL else { return }
+        try? storage.handle?.close()
+        let rotated = url.appendingPathExtension("1")
+        let fm = FileManager.default
+        try? fm.removeItem(at: rotated)
+        try? fm.moveItem(at: url, to: rotated)
+        fm.createFile(atPath: url.path, contents: nil)
+        storage.handle = try? FileHandle(forWritingTo: url)
+        storage.bytesWritten = 0
+    }
+
+    // MARK: - Lifecycle, exceptions, signals
+
+    private static func installLifecycleObservers() {
+        // Notification names as strings: NXCore stays AppKit-free.
+        let events: [(String, String)] = [
+            ("NSApplicationDidFinishLaunchingNotification", "did finish launching"),
+            ("NSApplicationDidBecomeActiveNotification", "did become active"),
+            ("NSApplicationWillResignActiveNotification", "will resign active"),
+            ("NSApplicationDidHideNotification", "did hide"),
+            ("NSApplicationDidUnhideNotification", "did unhide"),
+            ("NSApplicationWillTerminateNotification", "will terminate"),
+        ]
+        for (name, label) in events {
+            let observer = NotificationCenter.default.addObserver(
+                forName: Notification.Name(name), object: nil, queue: nil) { _ in
+                record("lifecycle: \(label)")
+            }
+            storage.lock.withLock { storage.observers.append(observer) }
+        }
+    }
+
+    private static func installExceptionHandler() {
+        let previous = NSGetUncaughtExceptionHandler()
+        NSSetUncaughtExceptionHandler { exception in
+            RuntimeLog.record("uncaught exception: \(exception.name.rawValue) "
+                + "\(exception.reason ?? "")\n"
+                + exception.callStackSymbols.joined(separator: "\n"))
+            previous?(exception)
+        }
+    }
+
+    /// Async-signal-safe last line: pre-opened fd, plain write(2), then the
+    /// default handler runs so the crash still crashes (and reports).
+    private static func installSignalHandlers() {
+        #if canImport(Darwin)
+        let fd = storage.lock.withLock { storage.handle?.fileDescriptor ?? -1 }
+        guard fd >= 0 else { return }
+        SignalSink.fd = fd
+        for sig in [SIGABRT, SIGSEGV, SIGBUS, SIGILL, SIGFPE] {
+            signal(sig) { received in
+                let message = "fatal signal \(received)\n"
+                message.withCString { _ = write(SignalSink.fd, $0, strlen($0)) }
+                signal(received, SIG_DFL)
+                raise(received)
+            }
+        }
+        #endif
+    }
+
+    private enum SignalSink {
+        nonisolated(unsafe) static var fd: Int32 = -1
+    }
+
+    // MARK: - stdout/stderr tee
+
+    /// Duplicates the original stdout/stderr, points both at a pipe, and a
+    /// reader forwards every byte to the original destination and the log
+    /// file. Child processes get their own pipes and are unaffected.
+    private static func teeStandardStreams() {
+        #if canImport(Darwin)
+        var fds: [Int32] = [0, 0]
+        guard pipe(&fds) == 0 else { return }
+        let readEnd = fds[0], writeEnd = fds[1]
+        let origOut = dup(STDOUT_FILENO)
+        let origErr = dup(STDERR_FILENO)
+        guard origOut >= 0, origErr >= 0 else { close(readEnd); close(writeEnd); return }
+        dup2(writeEnd, STDOUT_FILENO)
+        dup2(writeEnd, STDERR_FILENO)
+        close(writeEnd)
+        setvbuf(stdout, nil, _IOLBF, 0)
+        setvbuf(stderr, nil, _IOLBF, 0)
+        Thread.detachNewThread {
+            var buffer = [UInt8](repeating: 0, count: 8192)
+            while true {
+                let count = read(readEnd, &buffer, buffer.count)
+                if count <= 0 { break }
+                let data = Data(buffer[0..<count])
+                _ = data.withUnsafeBytes { write(origErr, $0.baseAddress, count) }
+                storage.lock.withLock { writeLocked(data) }
+            }
+        }
+        #endif
+    }
+}
