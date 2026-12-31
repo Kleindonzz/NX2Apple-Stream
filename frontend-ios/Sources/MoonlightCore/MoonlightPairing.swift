@@ -423,6 +423,75 @@ public enum PairingPEM {
         guard !base64.isEmpty else { return nil }
         return Data(base64Encoded: base64)
     }
+
+    /// PKCS#1 RSAPrivateKey DER from a private-key PEM, for
+    /// `SecKeyCreateWithData`, which takes the raw RSA key structure and
+    /// rejects a PKCS#8 PrivateKeyInfo wrapper. `LiGenerateClientKeyPair`
+    /// emits PKCS#8 (`PEM_write_bio_PrivateKey`, "BEGIN PRIVATE KEY"), so
+    /// feeding its DER straight to SecKey failed on device and no client
+    /// identity could be synthesized for mTLS (server-info succeeded, then
+    /// "client identity unavailable"). moonlight-ios converts through
+    /// OpenSSL (`i2d_PrivateKey_bio` writes the type-specific PKCS#1 form);
+    /// unwrapping the PKCS#8 OCTET STRING payload is the same conversion
+    /// without the OpenSSL round trip. A traditional "BEGIN RSA PRIVATE
+    /// KEY" PEM is already PKCS#1 and passes through unchanged.
+    public static func rsaPrivateKeyData(fromPem pem: String) -> Data? {
+        guard let der = derData(fromPem: pem) else { return nil }
+        if pem.contains("BEGIN RSA PRIVATE KEY") { return der }
+        return pkcs1Data(fromPkcs8: der)
+    }
+
+    /// The OCTET STRING payload of a PKCS#8 PrivateKeyInfo whose algorithm
+    /// is rsaEncryption, nil for anything else (other algorithms, truncated
+    /// or indefinite-length DER). PrivateKeyInfo ::= SEQUENCE { version
+    /// INTEGER, algorithm AlgorithmIdentifier, privateKey OCTET STRING }.
+    static func pkcs1Data(fromPkcs8 der: Data) -> Data? {
+        let bytes = [UInt8](der)
+        guard let root = readElement(bytes, at: 0), root.tag == 0x30,
+              root.end == bytes.count,
+              let version = readElement(bytes, at: root.valueStart),
+              version.tag == 0x02,
+              let algorithm = readElement(bytes, at: version.end),
+              algorithm.tag == 0x30,
+              let oid = readElement(bytes, at: algorithm.valueStart),
+              oid.tag == 0x06,
+              Array(bytes[oid.valueStart..<oid.end])
+                  == [0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01],
+              let payload = readElement(bytes, at: algorithm.end),
+              payload.tag == 0x04, payload.end <= root.end else { return nil }
+        return Data(bytes[payload.valueStart..<payload.end])
+    }
+
+    private struct DERElement {
+        var tag: UInt8
+        var valueStart: Int
+        var end: Int
+    }
+
+    /// One definite-length DER element at `offset` (single-byte tag, short
+    /// or long form length), nil when truncated or indefinite-length.
+    private static func readElement(_ bytes: [UInt8], at offset: Int) -> DERElement? {
+        guard offset >= 0, offset + 2 <= bytes.count else { return nil }
+        let tag = bytes[offset]
+        var cursor = offset + 1
+        let firstLength = bytes[cursor]
+        cursor += 1
+        let length: Int
+        if firstLength & 0x80 == 0 {
+            length = Int(firstLength)
+        } else {
+            let count = Int(firstLength & 0x7f)
+            guard count >= 1, count <= 4, cursor + count <= bytes.count else { return nil }
+            var value = 0
+            for index in 0..<count {
+                value = (value << 8) | Int(bytes[cursor + index])
+            }
+            cursor += count
+            length = value
+        }
+        guard length >= 0, cursor + length <= bytes.count else { return nil }
+        return DERElement(tag: tag, valueStart: cursor, end: cursor + length)
+    }
 }
 
 // MARK: - C core engine and identity generation (iOS/tvOS only)
@@ -734,14 +803,20 @@ enum PairingKeychainIdentity {
     static func install(_ identity: PairingClientIdentity) -> SecIdentity? {
         #if canImport(Security)
         guard let certDer = PairingPEM.derData(fromPem: identity.clientCertPem),
-              let keyDer = PairingPEM.derData(fromPem: identity.clientKeyPem),
               let certificate = SecCertificateCreateWithData(nil, certDer as CFData) else {
-            NSLog("[NX2Apple pairing] client certificate PEM did not parse")
+            StreamingLog.record("identity install failed: client certificate PEM did not parse")
             return nil
         }
-        // LiGenerateClientKeyPair emits RSA; SecKeyCreateWithData accepts
-        // the PKCS#8 DER inside the PEM armor for an RSA private key (the
-        // same conversion moonlight-ios' CryptoManager performs).
+        // LiGenerateClientKeyPair emits a PKCS#8 PEM; SecKeyCreateWithData
+        // wants the PKCS#1 RSAPrivateKey inside it, so unwrap first (see
+        // PairingPEM.rsaPrivateKeyData). Feeding the PKCS#8 DER directly
+        // failed on device: no SecKey, no synthesized identity, pairing
+        // stopped at "client identity unavailable for mTLS" after a
+        // successful server-info.
+        guard let keyDer = PairingPEM.rsaPrivateKeyData(fromPem: identity.clientKeyPem) else {
+            StreamingLog.record("identity install failed: client key PEM is not PKCS#8/PKCS#1 RSA")
+            return nil
+        }
         let keyAttributes: [String: Any] = [
             kSecAttrKeyType as String: kSecAttrKeyTypeRSA,
             kSecAttrKeyClass as String: kSecAttrKeyClassPrivate,
@@ -750,16 +825,18 @@ enum PairingKeychainIdentity {
         guard let privateKey = SecKeyCreateWithData(keyDer as CFData,
                                                     keyAttributes as CFDictionary,
                                                     &keyError) else {
-            NSLog("[NX2Apple pairing] client private key import failed: %@",
-                  String(describing: keyError?.takeRetainedValue()))
+            StreamingLog.record("identity install failed: SecKeyCreateWithData \(String(describing: keyError?.takeRetainedValue()))")
             return nil
         }
         deleteItems()
+        // Accessibility matches moonlight-ios' KeychainManager exactly for
+        // the certificate/key pair (the identity JSON store above stays
+        // ThisDeviceOnly); one less variable in identity synthesis.
         let certAttributes: [String: Any] = [
             kSecClass as String: kSecClassCertificate,
             kSecValueRef as String: certificate,
             kSecAttrLabel as String: label,
-            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock,
         ]
         var certStatus = SecItemAdd(certAttributes as CFDictionary, nil)
         if certStatus == errSecDuplicateItem {
@@ -768,8 +845,7 @@ enum PairingKeychainIdentity {
             certStatus = SecItemAdd(certAttributes as CFDictionary, nil)
         }
         guard certStatus == errSecSuccess else {
-            NSLog("[NX2Apple pairing] client certificate Keychain add failed: %d",
-                  Int(certStatus))
+            StreamingLog.record("identity install failed: certificate Keychain add status=\(certStatus)")
             return nil
         }
         let keyItemAttributes: [String: Any] = [
@@ -777,7 +853,7 @@ enum PairingKeychainIdentity {
             kSecValueRef as String: privateKey,
             kSecAttrApplicationTag as String: keyTag,
             kSecAttrLabel as String: label,
-            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock,
         ]
         var keyStatus = SecItemAdd(keyItemAttributes as CFDictionary, nil)
         if keyStatus == errSecDuplicateItem {
@@ -786,12 +862,15 @@ enum PairingKeychainIdentity {
             keyStatus = SecItemAdd(keyItemAttributes as CFDictionary, nil)
         }
         guard keyStatus == errSecSuccess else {
-            NSLog("[NX2Apple pairing] client key Keychain add failed: %d",
-                  Int(keyStatus))
+            StreamingLog.record("identity install failed: key Keychain add status=\(keyStatus)")
             deleteItems()
             return nil
         }
-        return queryIdentity()
+        let installed = queryIdentity()
+        if installed != nil {
+            StreamingLog.record("client identity installed for mTLS")
+        }
+        return installed
         #else
         return nil
         #endif
@@ -831,7 +910,7 @@ enum PairingKeychainIdentity {
         let status = SecItemCopyMatching(query as CFDictionary, &result)
         guard status == errSecSuccess,
               let result, CFGetTypeID(result) == SecIdentityGetTypeID() else {
-            NSLog("[NX2Apple pairing] client identity query failed: %d", Int(status))
+            StreamingLog.record("identity install failed: identity query status=\(status)")
             return nil
         }
         return unsafeBitCast(result, to: SecIdentity.self)

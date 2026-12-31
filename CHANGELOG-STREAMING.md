@@ -3,6 +3,7 @@
 NX2Apple-Stream 新增串流功能的每次修复、变更都记录在这里，最新在上。上游功能更新见 CHANGELOG.md。
 
 ## 2026-12-31
+- iOS client identity unavailable for mTLS 修复（真机日志，dev fc624b0：serverinfo 成功、paired=false，随即 authFailed）：根因是客户端私钥格式——LiGenerateClientKeyPair 用 PEM_write_bio_PrivateKey 输出 PKCS#8（BEGIN PRIVATE KEY），此前把其 DER 直接喂 SecKeyCreateWithData，而 SecKey 只接受 PKCS#1 RSAPrivateKey，导入失败导致 Keychain 合成不出 SecIdentity，配对在 getservercert 前就停（此前条目已标注「SecKey PKCS#8 导入」未真机验证）。修复：PairingPEM.rsaPrivateKeyData 解包 PKCS#8 的 OCTET STRING 载荷（校验 rsaEncryption OID，传统 BEGIN RSA PRIVATE KEY 直通，非 RSA/损坏返回 nil），等价 moonlight-ios CryptoManager 经 OpenSSL i2d_PrivateKey_bio 的转换（算法已用 OpenSSL 真钥核对：解包结果与 traditional PKCS#1 DER 逐字节一致）；证书/私钥 Keychain 项 accessibility 与 moonlight-ios KeychainManager 对齐（AfterFirstUnlock，身份 JSON 存储仍 ThisDeviceOnly）；身份安装各阶段失败（证书解析/私钥格式/SecKey 导入/证书与私钥入 Keychain OSStatus/identity 查询）与成功都写运行日志，不再只 NSLog。补 MoonlightPairingTests PKCS#8 解包回归。未 Apple 编译、未真机验证，改完不编（等用户说编）。
 - iOS serverinfo invalidRequest 修复：Bonjour 发现把 Mac 显示名（含空格/中文）当地址，URL 构造失败未发包；改为 NWConnection 解析服务到 IP 后再 serverinfo/配对，日志记录 resolved 地址。
 - iOS 串流页运行日志入口做明显（用户真机没找到日志入口）：页面顶部首行新增「运行日志」大按钮 + 导航栏右上角同名按钮，点开弹窗显示日志（可刷新/清空/选中复制），原页面底部日志区保留。复用已有文案键，无新增本地化。未 Apple 编译、未真机验证，改完不编（等用户说编）。
 - 修 iOS 构建报错 `static property 'lines' is not concurrency-safe`（真机截图，StreamingLog 全局可变状态）：lines 与锁收进 `@unchecked Sendable` 的 Storage 类，所有访问仍在 NSLock 内，行为不变。Swift 语法 parse 过，未 Apple 编译、未真机验证，改完不编（等用户说编）。

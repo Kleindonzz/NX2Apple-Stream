@@ -190,6 +190,32 @@ final class MoonlightPairingTests: XCTestCase {
         XCTAssertNil(PairingPEM.derData(fromPem: "-----BEGIN X-----\n!!!\n-----END X-----"))
     }
 
+    /// Regression (device, dev fc624b0): server-info succeeded, then
+    /// pairing stopped at "client identity unavailable for mTLS".
+    /// LiGenerateClientKeyPair emits PKCS#8, SecKeyCreateWithData wants
+    /// PKCS#1; the unwrap must return the OCTET STRING payload.
+    func testRSAKeyPEMUnwrapsPKCS8ToPKCS1() {
+        // Synthetic PrivateKeyInfo: version 0, rsaEncryption + NULL,
+        // OCTET STRING wrapping the dummy PKCS#1 bytes below.
+        let pkcs8 = "-----BEGIN PRIVATE KEY-----\n"
+            + "MB0CAQAwDQYJKoZIhvcNAQEBBQAECTAGAgEAAgISNA==\n"
+            + "-----END PRIVATE KEY-----\n"
+        let pkcs1 = Data([0x30, 0x06, 0x02, 0x01, 0x00, 0x02, 0x02, 0x12, 0x34])
+        XCTAssertEqual(PairingPEM.rsaPrivateKeyData(fromPem: pkcs8), pkcs1)
+
+        // Traditional PKCS#1 PEM passes through unchanged.
+        let traditional = "-----BEGIN RSA PRIVATE KEY-----\n"
+            + "MAYCAQACAhI0\n-----END RSA PRIVATE KEY-----\n"
+        XCTAssertEqual(PairingPEM.rsaPrivateKeyData(fromPem: traditional), pkcs1)
+
+        // Non-RSA (EC) PKCS#8 and garbage are refused, not fed to SecKey.
+        let ec = "-----BEGIN PRIVATE KEY-----\n"
+            + "MCACAQAwDQYIKoZIzj0CAQYFK4EEACIECTAGAgEAAgISNA==\n"
+            + "-----END PRIVATE KEY-----\n"
+        XCTAssertNil(PairingPEM.rsaPrivateKeyData(fromPem: ec))
+        XCTAssertNil(PairingPEM.rsaPrivateKeyData(fromPem: "not a pem"))
+    }
+
     func testGeneratedUniqueIdIsAlphanumericForPairingConfig() {
         // LiAllocatePairingContext rejects a uniqueId with anything but
         // alphanumerics (the old UUID-with-hyphens default would fail).
