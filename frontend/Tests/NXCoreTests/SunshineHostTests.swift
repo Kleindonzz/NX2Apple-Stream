@@ -152,6 +152,23 @@ final class SunshineHostTests: XCTestCase {
         XCTAssertNil(SunshinePendingPairing.select(from: []))
     }
 
+    func testTakeoverOnlyOnAuthRefusalWithCooldownAndNeverWhileStreaming() {
+        // Device log 2026-12-31: the paired list went unreadable and stop
+        // never worked. A transient unreachable API must not stop a healthy
+        // host, a live session must not be killed to fix the list, and a
+        // failed takeover retries after a minute instead of never.
+        XCTAssertTrue(SunshineTakeover.shouldAttempt(authFailed: true, streaming: false,
+                                                     secondsSinceLastAttempt: nil))
+        XCTAssertFalse(SunshineTakeover.shouldAttempt(authFailed: false, streaming: false,
+                                                      secondsSinceLastAttempt: nil))
+        XCTAssertFalse(SunshineTakeover.shouldAttempt(authFailed: true, streaming: true,
+                                                      secondsSinceLastAttempt: nil))
+        XCTAssertFalse(SunshineTakeover.shouldAttempt(authFailed: true, streaming: false,
+                                                      secondsSinceLastAttempt: 30))
+        XCTAssertTrue(SunshineTakeover.shouldAttempt(authFailed: true, streaming: false,
+                                                     secondsSinceLastAttempt: 61))
+    }
+
     func testServerInfoBusyOrCurrentGameMeansStreaming() {
         // The real shape from the phone log: busy with the launched app current.
         let busy = SunshineServerInfo.parse(Data(

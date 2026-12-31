@@ -89,7 +89,8 @@ import NXCore
     /// so refresh does not re-register on every card appearance. Cleared when Sunshine stops,
     /// so a restart registers again.
     private var registeredKey: String?
-    private var pairedListTakeoverTried = false
+    private var lastTakeoverAttempt: Date?
+    private var pairedListRefreshInFlight = false
 
     package init(host: SunshineHosting = SystemSunshineHost(),
                  credentials: SunshineCredentialStoring = KeychainSunshineCredentials(),
@@ -201,39 +202,57 @@ import NXCore
         let candidates = credentialCandidates(for: path)
         let host = host
         let credentials = credentials
-        Task {
-            // The running copy may have been started by another launcher copy
-            // (translocated /private/var path in the screenshot) or by hand, so
-            // the slot isBundled picks is not always the account Sunshine
-            // actually holds: try managed and external credentials both
-            // before calling the list unavailable (OpenXMB/Solinear keep the
-            // host account with the host, not with one launcher copy).
-            var found: (SunshineCredentials, Data)?
-            for saved in candidates {
-                if let data = await Self.apiRequest(path: "/api/clients/list", method: "GET",
-                                                    body: nil, credentials: saved) {
-                    found = (saved, data); break
+        if !pairedListRefreshInFlight {
+            pairedListRefreshInFlight = true
+            Task {
+                defer { pairedListRefreshInFlight = false }
+                // The running copy may have been started by another launcher copy
+                // (translocated /private/var path in the screenshot) or by hand, so
+                // the slot isBundled picks is not always the account Sunshine
+                // actually holds: try managed and external credentials both
+                // before calling the list unavailable (OpenXMB/Solinear keep the
+                // host account with the host, not with one launcher copy).
+                var found: (SunshineCredentials, Data)?
+                var sawAuthFailed = false
+                for saved in candidates {
+                    switch await Self.apiRequestResult(path: "/api/clients/list", method: "GET",
+                                                       body: nil, credentials: saved) {
+                    case .ok(let data): found = (saved, data)
+                    case .authFailed: sawAuthFailed = true
+                    case .unreachable: break
+                    }
+                    if found != nil { break }
                 }
-            }
-            if found == nil, host.isBundled(path: path), !pairedListTakeoverTried {
-                // No stored account matches the bundled host (never paired
-                // through the card, or its state was reset): take it over
-                // once, as pairing does, then read the list with the fresh
-                // managed credentials instead of showing unavailable forever.
-                pairedListTakeoverTried = true
-                if let generated = await Self.takeOverBundled(path: path, host: host,
-                                                              credentials: credentials),
-                   let data = await Self.apiRequest(path: "/api/clients/list", method: "GET",
-                                                    body: nil, credentials: generated) {
-                    found = (generated, data)
+                let sinceLast = lastTakeoverAttempt.map { Date().timeIntervalSince($0) }
+                if found == nil, host.isBundled(path: path),
+                   SunshineTakeover.shouldAttempt(authFailed: sawAuthFailed,
+                                                  streaming: sessionState == .streaming,
+                                                  secondsSinceLastAttempt: sinceLast) {
+                    // Every stored account was refused by the bundled host:
+                    // take it over, as pairing does, then read the list with
+                    // the fresh managed credentials. A merely unreachable
+                    // API never gets here, so a slow start no longer stops a
+                    // healthy host; a failed takeover retries in a minute.
+                    lastTakeoverAttempt = Date()
+                    recordLog("paired list auth refused by every stored account: taking over bundled Sunshine")
+                    if let generated = await Self.takeOverBundled(path: path, host: host,
+                                                                  credentials: credentials) {
+                        recordLog("takeover restarted Sunshine, reading paired list again")
+                        if let data = await Self.apiRequest(path: "/api/clients/list", method: "GET",
+                                                            body: nil, credentials: generated) {
+                            found = (generated, data)
+                        }
+                    } else {
+                        recordLog("takeover failed: Sunshine did not stop or did not restart")
+                    }
                 }
-            }
-            if let found {
-                pairedClients = SunshinePairedClient.list(from: found.1)
-                pairedClientsUnavailable = false
-                permissions = permissions.withLocalNetwork(.granted)
-            } else {
-                pairedClientsUnavailable = true
+                if let found {
+                    pairedClients = SunshinePairedClient.list(from: found.1)
+                    pairedClientsUnavailable = false
+                    permissions = permissions.withLocalNetwork(.granted)
+                } else {
+                    pairedClientsUnavailable = true
+                }
             }
         }
         guard let saved = candidates.first else { return }
@@ -286,20 +305,26 @@ import NXCore
         let host = host
         let launcherPath = launcherPath
         Task {
-            let refused = await Task.detached { () -> Bool in
+            let outcome = await Task.detached { () -> (refused: Bool, credentialsSet: Bool?) in
                 // Default account sunshine/sunshine, set while stopped so a
                 // copy still holding an older generated password migrates
-                // before the phone ever shows a PIN.
+                // before the phone ever shows a PIN. setCredentials refuses
+                // while a Sunshine is already running, so a race with
+                // another launcher copy cannot rewrite the account under it.
+                var credentialsSet: Bool?
                 if host.isBundled(path: path) {
-                    _ = host.setCredentials(path: path,
-                                            username: SunshineCredentials.defaultUsername,
-                                            password: SunshineCredentials.defaultPassword)
+                    credentialsSet = host.setCredentials(
+                        path: path,
+                        username: SunshineCredentials.defaultUsername,
+                        password: SunshineCredentials.defaultPassword)
                 }
-                do { try host.start(path: path); return false } catch { return true }
+                do { try host.start(path: path); return (false, credentialsSet) }
+                catch { return (true, credentialsSet) }
             }.value
+            let refused = outcome.refused
             if host.isBundled(path: path) { credentials.save(.defaultManaged) }
             startFailed = refused
-            recordLog("start Sunshine path=\(path) refused=\(refused)")
+            recordLog("start Sunshine path=\(path) refused=\(refused) credentialsSet=\(outcome.credentialsSet.map(String.init(describing:)) ?? "n/a")")
             await settle(untilRunning: !refused)
             if !refused {
                 if let saved = storedCredentials(for: path) {
@@ -315,8 +340,8 @@ import NXCore
         busy = true
         let host = host
         Task {
-            await Task.detached { host.stop() }.value
-            recordLog("stop Sunshine")
+            let stopped = await Task.detached { host.stop() }.value
+            recordLog("stop Sunshine stopped=\(stopped)")
             await settle(untilRunning: false)
             busy = false
         }
@@ -387,7 +412,12 @@ import NXCore
                                         credentials: SunshineCredentialStoring) async -> SunshineCredentials? {
         let generated = SunshineCredentials.defaultManaged
         let set = await Task.detached { () -> Bool in
-            host.stop()
+            // Credentials are only written once the old process is really
+            // gone. Writing them under a still-running host (stop used to
+            // send one SIGTERM and not check) left the running host on its
+            // old account while the launcher believed the new one, and the
+            // paired list stayed unreadable with no retry.
+            guard host.stop() else { return false }
             return host.setCredentials(path: path, username: generated.username,
                                        password: generated.password)
         }.value
@@ -527,22 +557,6 @@ import NXCore
             if attempt < 9 { try? await Task.sleep(nanoseconds: 1_000_000_000) }
         }
         return false
-    }
-
-    private static func apiRequest(path: String, method: String, body: Data?,
-                                   credentials: SunshineCredentials) async -> Data? {
-        guard let url = URL(string: "https://127.0.0.1:47990\(path)") else { return nil }
-        var request = URLRequest(url: url, timeoutInterval: 5)
-        request.httpMethod = method
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        let basic = Data("\(credentials.username):\(credentials.password)".utf8).base64EncodedString()
-        request.setValue("Basic \(basic)", forHTTPHeaderField: "Authorization")
-        request.httpBody = body
-        let session = URLSession(configuration: .ephemeral, delegate: LoopbackTrustDelegate(), delegateQueue: nil)
-        defer { session.finishTasksAndInvalidate() }
-        guard let (data, response) = try? await session.data(for: request),
-              (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
-        return data
     }
 
     /// Lists paired devices through devicectl's JSON output, split by platform, so the Apple TV
@@ -847,20 +861,5 @@ import NXCore
         sessionState = running ? (sessionState == .streaming ? .streaming : .available) : .offline
         guard let path else { state = .missing; return }
         state = running ? .running(path: path) : .stopped(path: path)
-    }
-}
-
-/// Sunshine serves its API with a self-signed certificate. The PIN request goes to 127.0.0.1 only,
-/// so trusting that one loopback host is the whole exception; anything else gets the default check.
-private final class LoopbackTrustDelegate: NSObject, URLSessionDelegate {
-    func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
-                    completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
-        guard challenge.protectionSpace.host == "127.0.0.1",
-              challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
-              let trust = challenge.protectionSpace.serverTrust else {
-            completionHandler(.performDefaultHandling, nil)
-            return
-        }
-        completionHandler(.useCredential, URLCredential(trust: trust))
     }
 }

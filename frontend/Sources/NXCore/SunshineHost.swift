@@ -37,8 +37,11 @@ package protocol SunshineHosting: Sendable {
     /// Starts Sunshine.app through LaunchServices, so macOS attributes its screen-recording and
     /// local-network permissions to Sunshine itself. Throws when the launch is refused.
     func start(path: String) throws
-    /// Ends every Sunshine process. No process is not an error.
-    func stop()
+    /// Ends every Sunshine process, escalating to SIGKILL when SIGTERM is
+    /// ignored or its shutdown hangs. True when no Sunshine process remains
+    /// (none running counts); false means it is still alive and callers must
+    /// not write credentials or pretend it stopped.
+    @discardableResult func stop() -> Bool
     /// This Mac's LAN IPv4 address, for adding the host by hand in the client. Nil when offline.
     func lanAddress() -> String?
     /// Whether this Sunshine.app is the one bundled in the launcher's Resources. Only then may the
@@ -179,8 +182,27 @@ package struct SystemSunshineHost: SunshineHosting {
         guard status == 0 else { throw SunshineFailure.launchRefused(status) }
     }
 
-    package func stop() {
-        _ = run("/usr/bin/pkill", ["-x", "Sunshine"])   // 1 means none was running: the wanted end state
+    @discardableResult
+    package func stop() -> Bool {
+        // Device log 2026-12-31: stop tapped three times, the process stayed
+        // running every refresh. One SIGTERM was all stop() ever sent, and a
+        // Sunshine hung in session/encoder teardown (or ignoring TERM) never
+        // exits on it. Escalate: TERM, give graceful shutdown a few seconds,
+        // then KILL, and only report stopped once pgrep agrees.
+        guard isRunning() else { return true }
+        _ = run("/usr/bin/pkill", ["-TERM", "-x", "Sunshine"])
+        if waitUntilStopped(seconds: 3) { return true }
+        _ = run("/usr/bin/pkill", ["-KILL", "-x", "Sunshine"])
+        return waitUntilStopped(seconds: 2)
+    }
+
+    private func waitUntilStopped(seconds: Double) -> Bool {
+        let deadline = Date().addingTimeInterval(seconds)
+        while Date() < deadline {
+            if !isRunning() { return true }
+            Thread.sleep(forTimeInterval: 0.1)
+        }
+        return !isRunning()
     }
 
     package func lanAddress() -> String? {
@@ -206,6 +228,13 @@ package struct SystemSunshineHost: SunshineHosting {
     }
 
     package func setCredentials(path: String, username: String, password: String) -> Bool {
+        // Never while Sunshine is running: it read its account at start, so
+        // --creds then only rewrites the state file under it ("New
+        // credentials have been created" in the device log) and the running
+        // host keeps refusing the account the launcher now believes in,
+        // which is how the paired list stayed unreadable. Callers stop
+        // first and check stop() actually worked.
+        guard !isRunning() else { return false }
         // Only the bundled copy is ever set this way, and it runs with its own HOME (see start),
         // so --creds writes the bundled copy's state file, never the external install's account.
         if isBundled(path: path) {
@@ -524,6 +553,23 @@ package struct SunshinePendingPairing: Equatable, Sendable {
         let own = pairings.filter { $0.name == "NX2Apple-iPhone" || $0.name == "NX2Apple-AppleTV" }
         if let newest = own.last { return newest }
         return pairings.count == 1 ? pairings.first : nil
+    }
+}
+
+/// When the launcher may take over the bundled Sunshine's account to make
+/// the paired list readable again. Pure, so a test feeds it the cases.
+/// Only a real auth refusal counts: a transient unreachable API (Sunshine
+/// still starting, a slow answer) must not stop and restart the host, which
+/// is what turned a readable list into an unreadable one on device. Never
+/// during a live session, and at most once a minute, so a host that still
+/// refuses after a takeover is retried later instead of never (the old
+/// once-per-launch flag) or on every refresh.
+package enum SunshineTakeover {
+    package static func shouldAttempt(authFailed: Bool, streaming: Bool,
+                                      secondsSinceLastAttempt: Double?) -> Bool {
+        guard authFailed, !streaming else { return false }
+        guard let secondsSinceLastAttempt else { return true }
+        return secondsSinceLastAttempt >= 60
     }
 }
 
