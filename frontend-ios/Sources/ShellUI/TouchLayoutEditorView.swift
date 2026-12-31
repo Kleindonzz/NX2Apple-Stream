@@ -404,7 +404,13 @@ struct TouchLayoutEditorView: View {
                     Image(systemName: "square.on.square.squareshape.controlhandles")
                         .foregroundStyle(model.together ? Color.black : Color.white)
                 }
+#if os(tvOS)
+                // ToggleStyle.button is unavailable in tvOS; the switch style
+                // keeps the same together on/off control there.
+                .toggleStyle(.switch)
+#else
                 .toggleStyle(.button)
+#endif
                 .buttonStyle(.glass)
                 .frame(width: 44, height: 44)
                 .tint(ShellPalette.cream)

@@ -500,6 +500,8 @@ private struct SecondaryEdgeSwipeBackModifier: ViewModifier {
         content
             .offset(x: dragOffset)
             .animation(reduceMotion ? nil : .interactiveSpring(response: 0.24, dampingFraction: 0.88), value: dragOffset)
+#if !os(tvOS)
+            // Edge-swipe back needs DragGesture(minimumDistance:coordinateSpace:), unavailable in tvOS.
             .simultaneousGesture(
                 DragGesture(minimumDistance: 12, coordinateSpace: .local)
                     .updating($dragOffset) { value, state, _ in
@@ -520,5 +522,6 @@ private struct SecondaryEdgeSwipeBackModifier: ViewModifier {
                         }
                     }
             )
+#endif
     }
 }

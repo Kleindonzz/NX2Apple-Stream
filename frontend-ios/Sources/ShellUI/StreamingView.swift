@@ -461,7 +461,9 @@ public struct StreamingView: View {
         }
         .background(Color.black)
         .ignoresSafeArea()
-        #if os(iOS) || os(tvOS)
+        #if os(iOS)
+        // statusBarHidden / persistentSystemOverlays are unavailable in tvOS
+        // (no status bar or home indicator there), so iOS only.
         .statusBarHidden(true)
         .persistentSystemOverlays(.hidden)
         #endif

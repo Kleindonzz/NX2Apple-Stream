@@ -170,6 +170,8 @@ public struct CoverCropView: View {
                         }
                     }
             )
+#if !os(tvOS)
+            // MagnifyGesture is unavailable in tvOS (no pinch surface).
             .simultaneousGesture(
                 MagnifyGesture()
                     .updating($pinchGestureActive) { _, state, _ in
@@ -188,6 +190,7 @@ public struct CoverCropView: View {
                         }
                     }
             )
+#endif
             .onChange(of: dragGestureActive) { wasActive, isActive in
                 guard wasActive, !isActive else { return }
                 Task { @MainActor in
