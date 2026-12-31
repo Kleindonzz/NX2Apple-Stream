@@ -33,6 +33,19 @@ CACHE=${NX2APPLE_SUNSHINE_CACHE:-$HOME/Library/Caches/NX2Apple/sunshine}
 mkdir -p "$RES" "$WORK" "$CACHE"
 RES=$(cd "$RES" && pwd); WORK=$(cd "$WORK" && pwd); CACHE=$(cd "$CACHE" && pwd)
 
+# Two packagings at once (local build + runner) share this cache: without a
+# lock one can rm the license/stamp or mv a new dmg over the file the other
+# is attaching. mkdir is the atomic lock; a stale one (killed build) times
+# out with a message instead of hanging forever.
+LOCK="$CACHE/.lock"
+tries=0
+until mkdir "$LOCK" 2>/dev/null; do
+    tries=$((tries + 1))
+    [ "$tries" -lt 120 ] || { echo "[RED] Sunshine cache lock $LOCK held over 120s; remove it if no packaging is running" >&2; exit 1; }
+    sleep 1
+done
+trap 'rmdir "$LOCK" 2>/dev/null || true' EXIT
+
 DMG="$CACHE/Sunshine-macOS-arm64.dmg"
 LICENSE="$CACHE/Sunshine-LICENSE.txt"
 STAMP="$CACHE/Sunshine.version"
@@ -68,12 +81,12 @@ fi
 MNT="$WORK/mnt"
 rm -rf "$MNT"; mkdir -p "$MNT"
 hdiutil attach "$DMG" -nobrowse -readonly -mountpoint "$MNT" >/dev/null
-trap 'hdiutil detach "$MNT" >/dev/null 2>&1 || true' EXIT
+trap 'hdiutil detach "$MNT" >/dev/null 2>&1 || true; rmdir "$LOCK" 2>/dev/null || true' EXIT
 [ -d "$MNT/Sunshine.app" ] || { echo "[RED] no Sunshine.app in the dmg" >&2; ls "$MNT" >&2; exit 1; }
 rm -rf "$RES/Sunshine.app"
 ditto "$MNT/Sunshine.app" "$RES/Sunshine.app"
 hdiutil detach "$MNT" >/dev/null
-trap - EXIT
+trap 'rmdir "$LOCK" 2>/dev/null || true' EXIT
 
 if [ -f "$LICENSE" ] && [ -f "$STAMP" ] && [ "$(cat "$STAMP")" = "$SUNSHINE_VERSION" ] \
     && grep -q 'GNU GENERAL PUBLIC LICENSE' "$LICENSE"; then

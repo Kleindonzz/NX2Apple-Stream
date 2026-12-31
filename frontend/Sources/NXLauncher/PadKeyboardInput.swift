@@ -5,9 +5,15 @@ import SwiftUI
 package struct PadKeyboardInput: NSViewRepresentable {
     let focus: PadFocus
     let scope: String
+    /// A streamed pad's keyboard fallback (arrows, Return, Backspace) drives
+    /// this scope: Return must activate the pad target and Backspace is the
+    /// pad's B, neither of which the native default action does. Local
+    /// sheets keep Return with the native default button and Backspace with
+    /// any text field, so this stays off there.
+    let padKeys: Bool
     let back: () -> Void
-    package init(focus: PadFocus, scope: String, back: @escaping () -> Void) {
-        self.focus = focus; self.scope = scope; self.back = back
+    package init(focus: PadFocus, scope: String, padKeys: Bool = false, back: @escaping () -> Void) {
+        self.focus = focus; self.scope = scope; self.padKeys = padKeys; self.back = back
     }
     package final class KeyView: NSView {
         var handle: (UInt16, Bool) -> Bool = { _, _ in false }
@@ -29,12 +35,14 @@ package struct PadKeyboardInput: NSViewRepresentable {
     package func updateNSView(_ view: KeyView, context: Context) {
         view.handle = { key, shift in
             guard focus.scope == scope else { return false }
-            return Self.handle(key, shift: shift, focus: focus, back: back)
+            return Self.handle(key, shift: shift, focus: focus, padKeys: padKeys, back: back)
         }
     }
-    package static func handle(_ key: UInt16, shift: Bool = false, focus: PadFocus, back: () -> Void) -> Bool {
-        guard [123, 124, 125, 126, 36, 76, 49, 53, 48].contains(key) else { return false }
-        if [36, 76].contains(key) { return false }
+    package static func handle(_ key: UInt16, shift: Bool = false, focus: PadFocus, padKeys: Bool = false, back: () -> Void) -> Bool {
+        guard [123, 124, 125, 126, 36, 76, 49, 53, 48, 51].contains(key) else { return false }
+        if [36, 76].contains(key), !padKeys { return false }
+        if key == 51, !padKeys { return false }
+        let ringWasVisible = focus.visible
         focus.show(default: nil)
         switch key {
         case 123: focus.horizontal(-1)
@@ -48,7 +56,11 @@ package struct PadKeyboardInput: NSViewRepresentable {
             if let index = targets.firstIndex(where: { $0.id == focus.focused }), !targets.isEmpty {
                 focus.focused = targets[(index + (shift ? -1 : 1) + targets.count) % targets.count].id
             }
-        case 53: back()
+        case 53, 51: back()
+        case 36, 76:
+            // First press only shows the ring (on the selected card the
+            // streaming transition focused), it must not also launch it.
+            if ringWasVisible { focus.activate() }
         default: focus.activate()
         }
         return true

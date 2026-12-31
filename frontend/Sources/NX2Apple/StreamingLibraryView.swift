@@ -117,8 +117,14 @@ struct StreamingLibraryView: View {
         }
         .onAppear { watchGamepad(); watchKeys(); setCursorHidden(controllerMode) }
         .onChange(of: controllerMode) { setCursorHidden($0) }
+        // The key monitor's closure captures this view value: reinstall it
+        // when the mode (column count, exit rule) or the game list changes
+        // under an open overlay, or streamed keys keep acting on the stale
+        // capture (an empty first list swallowed every arrow).
+        .onChange(of: mode) { _ in watchKeys() }
         .onChange(of: games.count) { count in
             focus = count == 0 ? 0 : min(focus, count - 1)
+            watchKeys()
         }
         // A pad connected (or forwarded) after the overlay opens drives focus too.
         .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidConnect)) { _ in
@@ -215,10 +221,14 @@ struct StreamingLibraryView: View {
     /// system before this monitor, so the pad's back must arrive as a key with no system
     /// action and be consumed here as back. Escape stays for a local keyboard.
     private func watchKeys() {
+        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            if controllerMode {
+                RuntimeLog.record("streaming library key \(event.keyCode) focus=\(focus)/\(games.count)")
+            }
             if confirmingExit {
                 switch event.keyCode {
-                case 36: if !event.isARepeat { confirmingExit = false; onExit() }
+                case 36, 76: if !event.isARepeat { confirmingExit = false; onExit() }
                 case 53, 51: if !event.isARepeat { confirmingExit = false }
                 default: return event
                 }
@@ -229,7 +239,7 @@ struct StreamingLibraryView: View {
             case 124: move(1)
             case 126: move(-columns)
             case 125: move(columns)
-            case 36: if !event.isARepeat { playFocused() }
+            case 36, 76: if !event.isARepeat { playFocused() }
             case 53, 51: if !event.isARepeat { requestExit() }
             default: return event
             }

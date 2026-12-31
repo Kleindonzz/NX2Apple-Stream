@@ -635,8 +635,13 @@ package struct SunshineServerInfo: Equatable, Sendable {
     /// disconnects without quitting the app session, so the store pairs
     /// the two: BUSY with the RTSP connection gone is a disconnect.
     package static func hasEstablishedClient(lsofOutput: String) -> Bool {
+        // The local end must be the RTSP port: lsof -iTCP:48010 also lists
+        // an outbound connection to a remote host's 48010, and a loopback
+        // peer (either family) is not a streaming client. Either counted
+        // as connected forever, so a disconnect was never seen.
         lsofOutput.split(separator: "\n").contains {
-            $0.contains("ESTABLISHED") && $0.contains("->") && !$0.contains("->127.0.0.1")
+            $0.contains("ESTABLISHED") && $0.contains(":48010->")
+                && !$0.contains("->127.") && !$0.contains("->[::1]")
         }
     }
     package static func parse(_ data: Data) -> SunshineServerInfo? {

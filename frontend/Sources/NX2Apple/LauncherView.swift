@@ -204,6 +204,18 @@ struct LauncherView: View {
 
     var body: some View {
         launcherBody
+        .background {
+            // Display mode off: no big-screen overlay, so a streamed pad's
+            // keyboard fallback lands in the normal library, which had no
+            // main-scope keyboard navigation at all (arrows scrolled,
+            // Return hit the native default button, Backspace edited the
+            // search field: the pad looked like it controlled the system).
+            if stores.sunshine.sessionState == .streaming, !streamOverlay {
+                PadKeyboardInput(focus: padFocus, scope: "main", padKeys: true) {
+                    _ = padFocus.cancel()
+                }
+            }
+        }
         .overlay {
             if streamOverlay {
                 StreamingLibraryView(games: library.games,

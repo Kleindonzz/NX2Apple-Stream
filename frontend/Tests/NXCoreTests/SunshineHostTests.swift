@@ -196,5 +196,13 @@ final class SunshineHostTests: XCTestCase {
         XCTAssertFalse(SunshineServerInfo.hasEstablishedClient(lsofOutput:
             "sunshine 123 user 10u IPv4 0x0 0t0 TCP 127.0.0.1:48010->127.0.0.1:51000 (ESTABLISHED)"))
         XCTAssertFalse(SunshineServerInfo.hasEstablishedClient(lsofOutput: ""))
+        // IPv6 LAN client counts; IPv6 loopback and an outbound connection
+        // to a remote 48010 do not.
+        XCTAssertTrue(SunshineServerInfo.hasEstablishedClient(lsofOutput:
+            "sunshine 123 user 10u IPv6 0x0 0t0 TCP [fe80::1]:48010->[fe80::2]:51000 (ESTABLISHED)"))
+        XCTAssertFalse(SunshineServerInfo.hasEstablishedClient(lsofOutput:
+            "sunshine 123 user 10u IPv6 0x0 0t0 TCP [::1]:48010->[::1]:51000 (ESTABLISHED)"))
+        XCTAssertFalse(SunshineServerInfo.hasEstablishedClient(lsofOutput:
+            "moonlight 124 user 10u IPv4 0x0 0t0 TCP 192.168.10.178:51000->192.168.10.50:48010 (ESTABLISHED)"))
     }
 }

@@ -57,6 +57,22 @@ final class PadFocusTests: IsolatedDefaultsTestCase {
         XCTAssertEqual(toggles, 1)
     }
 
+    func testStreamedPadKeysActivateAndBack() {
+        // Display mode off: the streamed pad's keyboard fallback (Return,
+        // Backspace) must drive the normal library's pad focus.
+        let f = grid()
+        var activations = 0, backs = 0
+        f.register("card.1", .init(activate: { activations += 1 }))
+        f.show(default: "card.1")
+        XCTAssertTrue(PadKeyboardInput.handle(36, focus: f, padKeys: true, back: { backs += 1 }))
+        XCTAssertEqual(activations, 1)
+        XCTAssertTrue(PadKeyboardInput.handle(51, focus: f, padKeys: true, back: { backs += 1 }))
+        XCTAssertEqual(backs, 1)
+        // Without padKeys both stay with the native default / text field.
+        XCTAssertFalse(PadKeyboardInput.handle(51, focus: f, back: { backs += 1 }))
+        XCTAssertEqual(backs, 1)
+    }
+
     func testMovesStayInTheRowAndFindTheNearestAboveOrBelow() {
         let f = grid()
         f.show(default: "card.1")

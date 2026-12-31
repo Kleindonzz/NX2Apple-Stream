@@ -122,6 +122,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { Self.ensureSuppressed = true }
         }
+        // Coming back to the launcher ends the suppression: a transient
+        // resign (system dialog, permission prompt) during a stream used
+        // to suppress ensure for the rest of the session, so the window
+        // never re-presented and streamed keys went to the other app.
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { Self.ensureSuppressed = false }
+        }
         NotificationCenter.default.addObserver(
             forName: NSWindow.didEnterFullScreenNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated {
