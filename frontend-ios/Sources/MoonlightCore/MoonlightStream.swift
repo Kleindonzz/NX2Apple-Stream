@@ -55,14 +55,10 @@ public final class MoonlightStreamSession: @unchecked Sendable {
         #if os(iOS) || os(tvOS)
         displayLayer.videoGravity = .resizeAspect
         displayLayer.backgroundColor = CGColor(red: 0, green: 0, blue: 0, alpha: 1)
-        var timebase: CMTimebase?
-        _ = CMTimebaseCreateWithSourceClock(allocator: nil,
-                                        sourceClock: CMClockGetHostTimeClock(),
-                                        timebaseOut: &timebase)
-        if let timebase {
-            _ = CMTimebaseSetRate(timebase, rate: 1.0)
-            displayLayer.controlTimebase = timebase
-        }
+        // No controlTimebase (moonlight-ios VideoDecoderRenderer sets none):
+        // a hand-made timebase starts at zero while sample PTS values live
+        // on another clock, so the layer schedules every frame far in the
+        // future and the screen stays black even though frames submit.
         #endif
     }
 
@@ -377,8 +373,14 @@ public final class MoonlightStreamSession: @unchecked Sendable {
             if let rebuilt = makeFormatDescription() {
                 if formatDescription == nil
                     || !CMFormatDescriptionEqual(rebuilt, otherFormatDescription: formatDescription!) {
+                    // No flush here, and never an async one: the old
+                    // main-queue flush landed after this IDR was enqueued,
+                    // wiped it, and every following P-frame had no reference
+                    // to decode against — black until a new IDR that nobody
+                    // requested. Sample buffers carry their own format
+                    // description; the layer picks the change up itself
+                    // (moonlight-ios rebuilds formatDesc per IDR, no flush).
                     formatDescription = rebuilt
-                    DispatchQueue.main.async { [weak self] in self?.displayLayer.flush() }
                 }
             } else if formatDescription == nil {
                 StreamingLog.record("video format description unavailable, need IDR")
@@ -387,8 +389,10 @@ public final class MoonlightStreamSession: @unchecked Sendable {
         }
         guard let formatDescription else { return -1 }
         if displayLayer.status == .failed {
-            StreamingLog.record("display layer failed, flushing for IDR")
-            DispatchQueue.main.async { [weak self] in self?.displayLayer.flush() }
+            StreamingLog.record("display layer failed (\(String(describing: displayLayer.error))), flushing for IDR")
+            // Synchronous, before returning DR_NEED_IDR, so the requested
+            // IDR cannot be enqueued and then wiped by a late flush.
+            displayLayer.flush()
             return -1
         }
 
@@ -405,9 +409,14 @@ public final class MoonlightStreamSession: @unchecked Sendable {
         }
         guard blockStatus == noErr, let blockBuffer else { return -1 }
 
+        // PTS from the decode unit (moonlight-ios: CMTimeMake(
+        // du->presentationTimeUs, 1000000), duration invalid), not the host
+        // clock: host-clock PTS against the layer's own timeline put every
+        // frame far in the future, so nothing ever presented.
         var timing = CMSampleTimingInfo(
-            duration: CMTime(value: 1, timescale: CMTimeScale(max(1, configuration.frameRate))),
-            presentationTimeStamp: CMClockGetTime(CMClockGetHostTimeClock()),
+            duration: .invalid,
+            presentationTimeStamp: CMTime(value: CMTimeValue(unit.presentationTimeUs),
+                                          timescale: 1_000_000),
             decodeTimeStamp: .invalid)
         var sampleSize = sampleData.count
         var sampleBuffer: CMSampleBuffer?
@@ -428,8 +437,8 @@ public final class MoonlightStreamSession: @unchecked Sendable {
         }
         displayLayer.enqueue(sampleBuffer)
         submittedFrames += 1
-        if submittedFrames == 1 {
-            StreamingLog.record("video first frame submitted")
+        if submittedFrames == 1 || submittedFrames % 300 == 0 {
+            StreamingLog.record("video frame \(submittedFrames) submitted idr=\(unit.frameType == 0x01) layerStatus=\(displayLayer.status.rawValue) ready=\(displayLayer.isReadyForMoreMediaData)")
         }
         return 0
     }
