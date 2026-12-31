@@ -23,7 +23,7 @@
 #     that names the engine the release X.Y.Z will carry (RELEASING.md)
 #   - push a tag vX.Y.Z      → the release: it ships the files of the newest release candidate on the same commit, its engine checked against this build.
 #     A commit without a release candidate fails, unless a manual run on the tag sets release_without_rc
-#   - a push to main that touches the paths below → artifact only (NX2Apple-macOS-arm64), which tools/try-pr opens. Nothing is published
+#   - a push to main that touches the paths below → artifact only (NX2Apple-DEV-macOS-arm64), which tools/try-pr opens. Nothing is published
 #   - a pull request → the same artifact, but only on the tip of its stack and only when it changes a packaging file (.github/scripts/build_wanted.py
 #     lists them) or has the label full-build. Every other PR reports the job as skipped (CONTRIBUTING.md, "CI on stacks")
 #   - workflow_dispatch      → artifact only, or on a tag ref the same as a push of that tag
@@ -309,7 +309,7 @@ jobs:
           rm -rf "$dir"; mkdir -p "$dir"
           names=$(gh release view "$rc" --json assets --jq '.assets[].name') || {
             echo "::error title=No release candidate build::$rc has no release yet. Wait for its build to finish, then re-run this job."; exit 1; }
-          for a in NX2Apple-macOS-arm64.zip nxnative-macOS-arm64.zip NS-Port-Builder-macOS-arm64.zip NX2Apple-engine.zip latest.json; do
+          for a in NX2Apple-DEV-macOS-arm64.zip nxnative-macOS-arm64.zip NS-Port-Builder-macOS-arm64.zip NX2Apple-engine.zip latest.json; do
             grep -qx "$a" <<< "$names" || { echo "::error title=Incomplete release candidate::$rc has no $a. Wait for its build to finish, or cut the next release candidate."; exit 1; }
             gh release download "$rc" -p "$a" -D "$dir"
           done
@@ -317,7 +317,7 @@ jobs:
           # The signature the launcher checks (required while ENGINE_SIGNING_KEY is set), then the same build, file by file.
           python3 tools/release_manifest.py verify --manifest "$dir/latest.json"
           python3 tools/release_manifest.py check-rc --manifest "$dir/latest.json" --version "$VERSION" --engine-zip "$dir/NX2Apple-engine.zip" \
-            --app-zip "$dir/NX2Apple-macOS-arm64.zip" --built-engine-zip "$RUNNER_TEMP/engine-out/NX2Apple-engine.zip"
+            --app-zip "$dir/NX2Apple-DEV-macOS-arm64.zip" --built-engine-zip "$RUNNER_TEMP/engine-out/NX2Apple-engine.zip"
           rm -f "$dir/latest.json" "$dir/latest.json.sig"   # the release gets its own manifest, with its own download URL
           { echo "promote=true"; echo "tag=$rc"; echo "dir=$dir"; } >> "$GITHUB_OUTPUT"
 
@@ -355,7 +355,7 @@ jobs:
           # The .app is in .gitignore (it is a build product), so a fresh checkout has none: the
           # bundle is generated here. That is the point of this workflow — the previous hand-built
           # bundle is exactly what went missing from a release.
-          APP="NX2Apple.app"
+          APP="NX2Apple DEV.app"
           rm -rf "$APP"
           mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
           cp .build/release/NX2Apple "$APP/Contents/MacOS/NSPortBuilder"
@@ -427,17 +427,17 @@ jobs:
           set -euo pipefail
           # zstd, glslangValidator, spirv-cross and xcodegen run by their bundle paths with a PATH of /usr/bin:/bin; the Python imports
           # lz4, capstone, fontTools, zbic (system 22.0.0+ modules) and nsz, so a release without one of them fails here; no Mach-O file links into /opt/homebrew; the signature verifies.
-          tools/check_bundle.sh NX2Apple.app
-          codesign -v --deep --strict NX2Apple.app
+          tools/check_bundle.sh "NX2Apple DEV.app"
+          codesign -v --deep --strict "NX2Apple DEV.app"
           # The engine tree inside the bundle is the one the zip asset holds: same identity, the files the launcher runs by path.
-          E="NX2Apple.app/Contents/Resources/engine"
+          E="NX2Apple DEV.app/Contents/Resources/engine"
           cmp "$E/.engine-id" "$RUNNER_TEMP/engine-tree/.engine-id"
           cmp "$E/.upstream-ref" ../.upstream-ref
           test -f "$E/scripts/build_ipa_from_nsp.py" && test -f "$E/dm/tools/romfs_image.py" && test -f "$E/dm/fork_patches.txt"
           # The iPhone shell's package (DM_SHELL_PACKAGE): the project template links it and its AppIcon.icon.
-          test -f "NX2Apple.app/Contents/Resources/frontend-ios/Package.swift" && test -d "NX2Apple.app/Contents/Resources/frontend-ios/AppIcon.icon"
+          test -f "NX2Apple DEV.app/Contents/Resources/frontend-ios/Package.swift" && test -d "NX2Apple DEV.app/Contents/Resources/frontend-ios/AppIcon.icon"
           # The language files: every one is there and identical to the checkout's (check_bundle.sh also reads them as JSON).
-          diff -r l10n NX2Apple.app/Contents/Resources/l10n
+          diff -r l10n "NX2Apple DEV.app/Contents/Resources/l10n"
           test ! -e "$E/.git"
           # The engine files are the zip asset's, byte for byte, and spirv-cross matches dmsh_chain.lock, so a shader build from the bundled engine starts.
           tools/sign_engine_tree.sh --check "$E" "$RUNNER_TEMP/engine-tree"
@@ -450,13 +450,13 @@ jobs:
           KIND: ${{ steps.ver.outputs.kind }}
         run: |
           set -euo pipefail
-          APP="NX2Apple.app"
-          ditto -c -k --keepParent "$APP" NX2Apple-macOS-arm64.zip
+          APP="NX2Apple DEV.app"
+          ditto -c -k --keepParent "$APP" NX2Apple-DEV-macOS-arm64.zip
           # The same build under the two older names, for copies from before each rename: an old
           # app's updater looks for its own asset name and, inside it, its own bundle name, then
           # swaps the new app in at its own path. The bundle keeps working under any name (the
           # executable and Info.plist do not name it), so a copy of the tree is enough.
-          # Non-tag builds only upload NX2Apple-macOS-arm64.zip, so skip legacy zips on PR and main builds.
+          # Non-tag builds only upload NX2Apple-DEV-macOS-arm64.zip, so skip legacy zips on PR and main builds.
           # Tag builds (rc and final) always produce all three release zips identically.
           if [ "$KIND" = "rc" ] || [ "$KIND" = "final" ]; then
             for legacy in nxnative "NS Port Builder"; do
@@ -472,8 +472,8 @@ jobs:
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: NX2Apple-macOS-arm64
-          path: frontend/NX2Apple-macOS-arm64.zip
+          name: NX2Apple-DEV-macOS-arm64
+          path: frontend/NX2Apple-DEV-macOS-arm64.zip
           if-no-files-found: error
 
       # The checked text of the model, if there is one (not on a candidate and not when the notes job found nothing to use).
@@ -503,7 +503,7 @@ jobs:
             # A pre-release, never "latest": the app's update reads releases/latest, which skips it. Its files are what gets tested and
             # what the final tag ships, so a candidate is built once. A second build would replace the tested app with other bytes.
             if names=$(gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name' 2> /dev/null); then
-              if grep -qx NX2Apple-macOS-arm64.zip <<< "$names"; then
+              if grep -qx NX2Apple-DEV-macOS-arm64.zip <<< "$names"; then
                 echo "::error::$GITHUB_REF_NAME already has its build. Cut the next release candidate instead of building this one again."
                 exit 1
               fi
@@ -554,7 +554,7 @@ jobs:
           # All three names, one build: NX2Apple is current. The older two keep self-update working
           # for installs from before each rename (an app replaces the bundle at its own path).
           gh release upload "$GITHUB_REF_NAME" \
-            "$src/NX2Apple-macOS-arm64.zip" \
+            "$src/NX2Apple-DEV-macOS-arm64.zip" \
             "$src/nxnative-macOS-arm64.zip" \
             "$src/NS-Port-Builder-macOS-arm64.zip" --clobber
 
@@ -574,8 +574,8 @@ jobs:
           # the tool prints a warning and uploads no signature). The zip goes first, the signature last.
           # A release candidate publishes the stable manifest of the release it is a candidate for: the same version, pin and engine_id.
           # Only its download URL (its own tag) differs. The final tag publishes the candidate's zips under its own tag.
-          engine="$RUNNER_TEMP/engine-out/NX2Apple-engine.zip" app=frontend/NX2Apple-macOS-arm64.zip
-          if [ "$PROMOTE" = true ]; then engine="$RC_DIR/NX2Apple-engine.zip" app="$RC_DIR/NX2Apple-macOS-arm64.zip"; fi
+          engine="$RUNNER_TEMP/engine-out/NX2Apple-engine.zip" app=frontend/NX2Apple-DEV-macOS-arm64.zip
+          if [ "$PROMOTE" = true ]; then engine="$RC_DIR/NX2Apple-engine.zip" app="$RC_DIR/NX2Apple-DEV-macOS-arm64.zip"; fi
           python3 tools/release_manifest.py publish \
             --engine-zip "$engine" --app-zip "$app" \
             --version "$VERSION" --channel stable --tag "$GITHUB_REF_NAME" --upstream-date auto \
@@ -603,7 +603,7 @@ jobs:
           - pin: seedds/nxnative $(jq -r .pin "$m")
           - engine_id: \`$(jq -r .engine_id "$m")\`
           - NX2Apple-engine.zip SHA-256: \`$(jq -r .engine.sha256 "$m")\`
-          - NX2Apple-macOS-arm64.zip SHA-256: \`$(jq -r .app.sha256 "$m")\`
+          - NX2Apple-DEV-macOS-arm64.zip SHA-256: \`$(jq -r .app.sha256 "$m")\`
           - latest.json: $signed
 
           Test the app against this engine_id: \`tools/try-pr $GITHUB_REF_NAME\` in a checkout, or the steps in RELEASING.md.
@@ -619,7 +619,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           python3 tools/release_manifest.py publish \
-            --engine-zip "$RUNNER_TEMP/engine-out/NX2Apple-engine.zip" --app-zip frontend/NX2Apple-macOS-arm64.zip \
+            --engine-zip "$RUNNER_TEMP/engine-out/NX2Apple-engine.zip" --app-zip frontend/NX2Apple-DEV-macOS-arm64.zip \
             --version "${{ steps.ver.outputs.version }}" --channel stable --tag "v${{ steps.ver.outputs.version }}" --upstream-date auto \
             --out "$RUNNER_TEMP/publish" --ephemeral-key
           cat "$RUNNER_TEMP/publish/latest.json"
