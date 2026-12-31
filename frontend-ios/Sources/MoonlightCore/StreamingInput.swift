@@ -61,27 +61,55 @@ public struct StreamingControllerState: Equatable, Sendable {
 /// so controller packets arrive and nothing on the Mac moves (device
 /// report: phone Pro Controller recognized, launcher uncontrollable).
 /// Keyboard input does work on macOS Sunshine (CoreGraphics), so the
-/// session also maps pad state to Win32 virtual keys the launcher
-/// navigates with. The real controller event is still sent for hosts
-/// that do have a virtual pad. Only keys the launcher library itself
-/// consumes are mapped: Escape is macOS's own exit-full-screen key and
-/// the system takes it before the launcher sees it (device report: B
-/// dropped the Mac out of full screen instead of going back in the
-/// library), and Space/Tab act on whatever the system has focused, so
-/// B/Back send Backspace (no system action, the library treats it as
-/// back) and X/Y send nothing.
+/// session also maps pad state to Win32 virtual keys. The real
+/// controller event is still sent for hosts that do have a virtual pad.
+///
+/// The table is the engine's own default keyboard layout (input_map.h
+/// key_map_default, mirrored in the Mac launcher's Controls sheet), so
+/// the same keys drive a running game: left stick WASD, D-pad arrows,
+/// A/B/X/Y on J/K/U/I, L/R on Q/E, ZL/ZR on Z/C, Plus Return, Minus
+/// Tab, stick clicks F/G. The earlier table sent only library keys
+/// (arrows, Return, Backspace), so in a game A/B/X/Y, shoulders,
+/// triggers and stick clicks sent nothing or the wrong key and only
+/// the right stick (mouse view) moved (device report 2026-12-31).
+/// The launcher library accepts WASD/J/K as navigation/confirm/back
+/// alongside arrows/Return/Backspace, so no key has to serve both.
+/// Back also sends Backspace: Tab is the game's Minus and has a system
+/// focus action in the library, Backspace has none and is back there.
+/// Face buttons arrive by label from GameController (buttonA is the
+/// printed A on Nintendo and Xbox alike), so A here is the printed A.
+/// The right stick has no engine key (it is the mouse view) and sends
+/// nothing here.
 public enum StreamingControllerKeyboard {
     /// Win32 VK codes currently held for this pad state.
     public static func heldKeys(_ state: StreamingControllerState) -> Set<Int16> {
         var keys: Set<Int16> = []
         let flags = state.buttonFlags
         let stick: Int16 = 16000
-        if flags & StreamingControllerState.Button.left != 0 || state.leftStickX < -stick { keys.insert(0x25) }
-        if flags & StreamingControllerState.Button.up != 0 || state.leftStickY > stick { keys.insert(0x26) }
-        if flags & StreamingControllerState.Button.right != 0 || state.leftStickX > stick { keys.insert(0x27) }
-        if flags & StreamingControllerState.Button.down != 0 || state.leftStickY < -stick { keys.insert(0x28) }
-        if flags & StreamingControllerState.Button.a != 0 || flags & StreamingControllerState.Button.start != 0 { keys.insert(0x0D) }
-        if flags & StreamingControllerState.Button.b != 0 || flags & StreamingControllerState.Button.back != 0 { keys.insert(0x08) }
+        // Left stick: WASD. D-pad: arrows.
+        if state.leftStickX < -stick { keys.insert(0x41) }
+        if state.leftStickY > stick { keys.insert(0x57) }
+        if state.leftStickX > stick { keys.insert(0x44) }
+        if state.leftStickY < -stick { keys.insert(0x53) }
+        if flags & StreamingControllerState.Button.left != 0 { keys.insert(0x25) }
+        if flags & StreamingControllerState.Button.up != 0 { keys.insert(0x26) }
+        if flags & StreamingControllerState.Button.right != 0 { keys.insert(0x27) }
+        if flags & StreamingControllerState.Button.down != 0 { keys.insert(0x28) }
+        // Face buttons J/K/U/I, shoulders Q/E, triggers Z/C.
+        if flags & StreamingControllerState.Button.a != 0 { keys.insert(0x4A) }
+        if flags & StreamingControllerState.Button.b != 0 { keys.insert(0x4B) }
+        if flags & StreamingControllerState.Button.x != 0 { keys.insert(0x55) }
+        if flags & StreamingControllerState.Button.y != 0 { keys.insert(0x49) }
+        if flags & StreamingControllerState.Button.leftBumper != 0 { keys.insert(0x51) }
+        if flags & StreamingControllerState.Button.rightBumper != 0 { keys.insert(0x45) }
+        if state.leftTrigger > 64 { keys.insert(0x5A) }
+        if state.rightTrigger > 64 { keys.insert(0x43) }
+        // Plus Return, Minus Tab (plus Backspace for library back),
+        // stick clicks F/G.
+        if flags & StreamingControllerState.Button.start != 0 { keys.insert(0x0D) }
+        if flags & StreamingControllerState.Button.back != 0 { keys.formUnion([0x09, 0x08]) }
+        if flags & StreamingControllerState.Button.leftStick != 0 { keys.insert(0x46) }
+        if flags & StreamingControllerState.Button.rightStick != 0 { keys.insert(0x47) }
         return keys
     }
 }

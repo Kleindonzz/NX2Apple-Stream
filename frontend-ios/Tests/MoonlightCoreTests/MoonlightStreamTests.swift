@@ -111,20 +111,38 @@ final class MoonlightStreamTests: XCTestCase {
     }
 
     func testControllerKeyboardFallbackMapping() {
+        // The engine's default keyboard layout: the same keys drive the
+        // library (WASD/J/K) and a running game (full table).
         var state = StreamingControllerState()
         XCTAssertTrue(StreamingControllerKeyboard.heldKeys(state).isEmpty)
         state.buttonFlags = StreamingControllerState.Button.a
             | StreamingControllerState.Button.right
-        XCTAssertEqual(StreamingControllerKeyboard.heldKeys(state), [0x0D, 0x27])
+        XCTAssertEqual(StreamingControllerKeyboard.heldKeys(state), [0x4A, 0x27])
         state.buttonFlags = StreamingControllerState.Button.b
         state.leftStickY = 20000
-        XCTAssertEqual(StreamingControllerKeyboard.heldKeys(state), [0x08, 0x26])
+        XCTAssertEqual(StreamingControllerKeyboard.heldKeys(state), [0x4B, 0x57])
         state.leftStickY = 1000
-        XCTAssertEqual(StreamingControllerKeyboard.heldKeys(state), [0x08])
-        // X/Y map to nothing: Space/Tab would act on the macOS system,
-        // not the launcher library.
+        XCTAssertEqual(StreamingControllerKeyboard.heldKeys(state), [0x4B])
         state.buttonFlags = StreamingControllerState.Button.x
             | StreamingControllerState.Button.y
+            | StreamingControllerState.Button.leftBumper
+            | StreamingControllerState.Button.rightBumper
+        state.leftTrigger = 255
+        state.rightTrigger = 255
+        XCTAssertEqual(StreamingControllerKeyboard.heldKeys(state),
+                       [0x55, 0x49, 0x51, 0x45, 0x5A, 0x43])
+        state.buttonFlags = StreamingControllerState.Button.start
+            | StreamingControllerState.Button.back
+            | StreamingControllerState.Button.leftStick
+            | StreamingControllerState.Button.rightStick
+        state.leftTrigger = 0
+        state.rightTrigger = 0
+        XCTAssertEqual(StreamingControllerKeyboard.heldKeys(state),
+                       [0x0D, 0x09, 0x08, 0x46, 0x47])
+        // Right stick is the mouse view: no key.
+        state.buttonFlags = 0
+        state.rightStickX = 32767
+        state.rightStickY = 32767
         XCTAssertTrue(StreamingControllerKeyboard.heldKeys(state).isEmpty)
     }
 

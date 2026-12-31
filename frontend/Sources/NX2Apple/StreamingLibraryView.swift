@@ -214,7 +214,9 @@ struct StreamingLibraryView: View {
         onPlay(game)
     }
 
-    /// Arrow keys, Return, Escape and Backspace (an NSEvent monitor: onKeyPress needs
+    /// Arrow keys/WASD, Return/J, Escape/Backspace/K (an NSEvent monitor: onKeyPress needs
+    /// WASD/J/K are what a streamed pad's keyboard fallback sends (the engine's
+    /// default game keys), so the library navigates on the same keys a game uses.
     /// macOS 14, the app still runs on 13). Key codes: left 123, right 124, down 125,
     /// up 126, Return 36, Escape 53, Delete/Backspace 51. Backspace is what a streamed
     /// client's B/Back sends: Escape is macOS's own exit-full-screen key, taken by the
@@ -228,19 +230,19 @@ struct StreamingLibraryView: View {
             }
             if confirmingExit {
                 switch event.keyCode {
-                case 36, 76: if !event.isARepeat { confirmingExit = false; onExit() }
-                case 53, 51: if !event.isARepeat { confirmingExit = false }
+                case 36, 76, 38: if !event.isARepeat { confirmingExit = false; onExit() }
+                case 53, 51, 40: if !event.isARepeat { confirmingExit = false }
                 default: return event
                 }
                 return nil
             }
             switch event.keyCode {
-            case 123: move(-1)
-            case 124: move(1)
-            case 126: move(-columns)
-            case 125: move(columns)
-            case 36, 76: if !event.isARepeat { playFocused() }
-            case 53, 51: if !event.isARepeat { requestExit() }
+            case 123, 0: move(-1)
+            case 124, 2: move(1)
+            case 126, 13: move(-columns)
+            case 125, 1: move(columns)
+            case 36, 76, 38: if !event.isARepeat { playFocused() }
+            case 53, 51, 40: if !event.isARepeat { requestExit() }
             default: return event
             }
             return nil

@@ -39,16 +39,19 @@ package struct PadKeyboardInput: NSViewRepresentable {
         }
     }
     package static func handle(_ key: UInt16, shift: Bool = false, focus: PadFocus, padKeys: Bool = false, back: () -> Void) -> Bool {
-        guard [123, 124, 125, 126, 36, 76, 49, 53, 48, 51].contains(key) else { return false }
+        guard [123, 124, 125, 126, 36, 76, 49, 53, 48, 51, 0, 1, 2, 13, 38, 40].contains(key) else { return false }
+        // WASD/J/K are a streamed pad's game keys; only the padKeys scope takes them,
+        // a local keyboard typing in a sheet keeps its letters.
+        if [0, 1, 2, 13, 38, 40].contains(key), !padKeys { return false }
         if [36, 76].contains(key), !padKeys { return false }
         if key == 51, !padKeys { return false }
         let ringWasVisible = focus.visible
         focus.show(default: nil)
         switch key {
-        case 123: focus.horizontal(-1)
-        case 124: focus.horizontal(1)
-        case 125: focus.move(dx: 0, dy: 1)
-        case 126: focus.move(dx: 0, dy: -1)
+        case 123, 0: focus.horizontal(-1)
+        case 124, 2: focus.horizontal(1)
+        case 125, 1: focus.move(dx: 0, dy: 1)
+        case 126, 13: focus.move(dx: 0, dy: -1)
         case 48:
             let targets = focus.frames[focus.scope, default: []].sorted {
                 $0.frame.minY == $1.frame.minY ? $0.frame.minX < $1.frame.minX : $0.frame.minY < $1.frame.minY
@@ -56,8 +59,8 @@ package struct PadKeyboardInput: NSViewRepresentable {
             if let index = targets.firstIndex(where: { $0.id == focus.focused }), !targets.isEmpty {
                 focus.focused = targets[(index + (shift ? -1 : 1) + targets.count) % targets.count].id
             }
-        case 53, 51: back()
-        case 36, 76:
+        case 53, 51, 40: back()
+        case 36, 76, 38:
             // First press only shows the ring (on the selected card the
             // streaming transition focused), it must not also launch it.
             if ringWasVisible { focus.activate() }

@@ -71,6 +71,15 @@ final class PadFocusTests: IsolatedDefaultsTestCase {
         // Without padKeys both stay with the native default / text field.
         XCTAssertFalse(PadKeyboardInput.handle(51, focus: f, back: { backs += 1 }))
         XCTAssertEqual(backs, 1)
+        // The streamed pad's game keys: J activates, K backs, WASD moves.
+        XCTAssertTrue(PadKeyboardInput.handle(38, focus: f, padKeys: true, back: { backs += 1 }))
+        XCTAssertEqual(activations, 2)
+        XCTAssertTrue(PadKeyboardInput.handle(40, focus: f, padKeys: true, back: { backs += 1 }))
+        XCTAssertEqual(backs, 2)
+        XCTAssertTrue(PadKeyboardInput.handle(2, focus: f, padKeys: true, back: { backs += 1 }))
+        XCTAssertEqual(f.focused, "card.2")
+        // Letters stay typing keys outside the padKeys scope.
+        XCTAssertFalse(PadKeyboardInput.handle(38, focus: f, back: { backs += 1 }))
     }
 
     func testMovesStayInTheRowAndFindTheNearestAboveOrBelow() {
