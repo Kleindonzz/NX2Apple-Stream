@@ -2,15 +2,9 @@ import Foundation
 import Combine
 import NXCore
 
-/// Settings, General, "Streaming": Sunshine on this Mac, started and stopped from the launcher, so the
-/// NXStream client on the phone or TV can pair with it and show this Mac (and the game running on it).
-/// Pairing is built in: the card takes the PIN the client shows and posts it to Sunshine's local API.
-/// For the bundled Sunshine the launcher manages the web credentials itself (the default account
-/// sunshine/sunshine, set with `sunshine --creds` while Sunshine is stopped), so the user never sees a web
-/// page or a password. For an external install the user's own Sunshine web account is typed once in
-/// the card and remembered in the Keychain; the launcher never overwrites it.
-/// The store owns the state the card shows. The process work is `SunshineHosting` in NXCore, and opening
-/// the pairing page reaches the store as a closure, because that is AppKit's.
+/// Settings, General, "Streaming": Sunshine on this Mac, started/stopped from the launcher
+/// so the phone/TV client can pair and show this Mac. Bundled copy credentials are managed
+/// by the launcher (sunshine/sunshine); an external install's account is typed once, kept in Keychain.
 @MainActor package final class SunshineStore: ObservableObject {
     /// Sunshine's own web UI, kept as a fallback next to the built-in pairing.
     package static let pairingURL = URL(string: "https://localhost:47990")!
@@ -797,15 +791,10 @@ import NXCore
         openURL(Self.downloadURL)
     }
 
-    /// Watches for a client session while Sunshine runs. The Sunshine app
-    /// command posts StreamingPresent only on a fresh launch of the
-    /// "NX2Apple" entry; a resume (or any other app) never runs it, so the
-    /// launcher stayed windowed behind the stream. Polling /serverinfo on
-    /// loopback catches every session start: on the transition to
-    /// streaming the launcher presents itself (library, full screen)
-    /// exactly as the app command would. Session end only updates the
-    /// state and log, and posts StreamingPresent.endedNotification so a
-    /// window that entered full screen for the stream exits it again.
+    /// Watches for a client session while Sunshine runs: the app command
+    /// posts StreamingPresent only on a fresh launch, so polling loopback
+    /// /serverinfo catches resume starts too. On the end transition it
+    /// posts endedNotification so the launcher leaves full screen.
     private func startSessionPolling() {
         Task { [weak self] in
             while !Task.isCancelled {
@@ -815,19 +804,29 @@ import NXCore
         }
     }
 
+    private var missedSessionPolls = 0
+    private func endStreamingSession(_ reason: String) {
+        guard sessionState == .streaming else { return }
+        sessionState = state.isRunning ? .available : .offline
+        recordLog("streaming session ended (\(reason)): leaving full screen")
+        NotificationCenter.default.post(name: StreamingPresent.endedNotification, object: nil)
+    }
     private func pollSessionOnce() async {
-        guard state.isRunning else { return }
-        guard let info = await Self.fetchServerInfo() else { return }
+        // Sunshine stopped mid-stream: the session is over even though no
+        // serverinfo transition will ever report it.
+        guard state.isRunning else { endStreamingSession("sunshine stopped"); return }
+        guard let info = await Self.fetchServerInfo() else {
+            missedSessionPolls += 1
+            if missedSessionPolls >= 3 { endStreamingSession("serverinfo unreachable") }
+            return
+        }
+        missedSessionPolls = 0
         if info.isStreaming {
             guard sessionState != .streaming else { return }
             sessionState = .streaming
             recordLog("streaming session started (state=\(info.state ?? "nil") currentgame=\(info.currentGame ?? "nil")): presenting launcher full screen")
             NotificationCenter.default.post(name: StreamingPresent.notification, object: nil)
-        } else if sessionState == .streaming {
-            sessionState = .available
-            recordLog("streaming session ended: leaving full screen")
-            NotificationCenter.default.post(name: StreamingPresent.endedNotification, object: nil)
-        }
+        } else { endStreamingSession("serverinfo free") }
     }
 
     /// GameStream serverinfo over loopback HTTP (the pairing port, no
@@ -860,6 +859,7 @@ import NXCore
         // A refresh during a live session must not flip streaming back to
         // available: the poll owns that transition, and flipping would
         // re-present (full screen) on every card refresh.
+        if !running, sessionState == .streaming { endStreamingSession("sunshine stopped") }
         sessionState = running ? (sessionState == .streaming ? .streaming : .available) : .offline
         guard let path else { state = .missing; return }
         state = running ? .running(path: path) : .stopped(path: path)

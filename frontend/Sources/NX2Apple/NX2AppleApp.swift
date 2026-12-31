@@ -55,11 +55,6 @@ struct NX2AppleApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     /// True when the quit waits: console mode asks before a game paused in the background quits, and quits the launcher once it has (#952).
     @MainActor static var deferTermination: () -> Bool = { false }
-    /// True only when streaming itself took the window full screen, so the
-    /// session end exits full screen without kicking a user who was
-    /// already full screen before the client connected.
-    private var enteredFullScreenForStreaming = false
-
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         MainActor.assumeIsolated { Self.deferTermination() } ? .terminateCancel : .terminateNow
     }
@@ -82,15 +77,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if let window = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain }) {
                 window.makeKeyAndOrderFront(nil)
                 if !window.styleMask.contains(.fullScreen) {
-                    self.enteredFullScreenForStreaming = true
                     window.toggleFullScreen(nil)
                 }
             }
         }
+        // Disconnect cancels full screen unconditionally (user rule): the
+        // earlier "only if streaming entered it" guard left the launcher
+        // full screen whenever the window was already full screen at
+        // connect time (e.g. left over from the previous session).
         NotificationCenter.default.addObserver(
             forName: StreamingPresent.endedNotification, object: nil, queue: .main) { _ in
-            guard self.enteredFullScreenForStreaming else { return }
-            self.enteredFullScreenForStreaming = false
             if let window = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain }),
                window.styleMask.contains(.fullScreen) {
                 window.toggleFullScreen(nil)

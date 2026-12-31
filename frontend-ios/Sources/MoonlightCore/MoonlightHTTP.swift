@@ -338,10 +338,12 @@ public final class LimelightTransport: MoonlightTransport, @unchecked Sendable {
     public func disconnect() {
         lock.lock()
         generation += 1
+        let oldAttempt = attempt
         attempt = nil
         let oldTask = task
         let oldExecutor = executor
         let oldSession = streamSession
+        let identity = cachedIdentity
         task = nil
         executor = nil
         streamSession = nil
@@ -349,6 +351,30 @@ public final class LimelightTransport: MoonlightTransport, @unchecked Sendable {
         oldTask?.cancel()
         oldExecutor?.invalidate()
         oldSession?.stop()
+        // Manual disconnect must also quit the host app session: stopping
+        // the stream alone leaves Sunshine BUSY with currentgame set (the
+        // resume state), so the Mac launcher never saw the session end and
+        // stayed full screen. /cancel is Moonlight's quit; the host then
+        // reports FREE/currentgame=0 and the launcher leaves full screen.
+        guard oldSession != nil, let host = oldAttempt?.host,
+              let record = store.loadRecord(address: host.address) else { return }
+        let quitExecutor = PairingHTTPExecutor(
+            hostAddress: host.address, httpsPort: record.httpsPort,
+            identity: identity ?? store.loadIdentity())
+        let uniqueId = uniqueId
+        Task {
+            do {
+                _ = try await quitExecutor.send(
+                    PairingHTTPRequest(path: "/cancel",
+                                       query: "uniqueid=\(uniqueId)",
+                                       useHttps: true, timeoutMs: 30000),
+                    pinnedServerCertPem: record.serverCertPem)
+                StreamingLog.record("disconnect: host app session cancelled (/cancel)")
+            } catch {
+                StreamingLog.record("disconnect: /cancel failed: \(error)")
+            }
+            quitExecutor.invalidate()
+        }
     }
 
     public var streamDisplayLayer: CALayer? {
