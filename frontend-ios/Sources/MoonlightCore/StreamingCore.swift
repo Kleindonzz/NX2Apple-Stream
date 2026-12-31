@@ -423,6 +423,26 @@ public final class StreamingCore: ObservableObject {
         phase = .idle
     }
 
+    /// App backgrounded (or inactive past the grace timer) while
+    /// streaming/connecting: terminate the stream cleanly like
+    /// moonlight-ios instead of letting the display link stall while
+    /// the receive threads keep queueing frames (decode-queue
+    /// overflow / Waiting-for-IDR spam, fatal signal in device logs).
+    /// The host app session is NOT quit, so reconnect resumes it.
+    public func disconnectForBackground(reason: String) {
+        // Only a live stream: pairing/connecting must survive the
+        // user switching away to type the PIN on the Mac.
+        guard phase == .inLibrary else { return }
+        StreamingLog.record("stream stopped: \(reason)")
+        pinTimeoutTask?.cancel()
+        transport.disconnect(quitHostApp: false)
+        exitState = .none
+        reconnectState = StreamingReconnectState()
+        lastDisconnect = .unexpected(.streamDropped)
+        phase = .disconnected(.streamDropped)
+        refreshLog()
+    }
+
     /// Reconnect after an unexpected drop. Progress is the real attempt count
     /// and phase stays connecting until the transport reports streaming.
     public func reconnect() {

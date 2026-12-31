@@ -2100,6 +2100,7 @@
   "ios.ui.streamingSettings": "串流设置",
   "ios.ui.streamingSettingsHint": "下一次连接的 Moonlight 设置。画面黑屏时可试 H.264 编码。",
   "ios.ui.streamingShowStats": "显示性能统计",
+  "ios.ui.streamingSwapABXY": "交换 A/B 与 X/Y 按键",
   "ios.ui.streamingStepFind": "发现",
   "ios.ui.streamingStepPair": "配对",
   "ios.ui.streamingTitle": "串流",

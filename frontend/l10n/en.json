@@ -2099,6 +2099,7 @@
   "ios.ui.streamingSettings": "Streaming settings",
   "ios.ui.streamingSettingsHint": "Moonlight settings for the next connection. If the picture is black, try the H.264 codec.",
   "ios.ui.streamingShowStats": "Show performance stats",
+  "ios.ui.streamingSwapABXY": "Swap A/B and X/Y buttons",
   "ios.ui.streamingStepFind": "Find",
   "ios.ui.streamingStepPair": "Pair",
   "ios.ui.streamingTitle": "Streaming",

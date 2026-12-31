@@ -184,8 +184,7 @@ package struct SystemSunshineHost: SunshineHosting {
     package func start(path: String) throws {
         let status: Int32
         if isBundled(path: path) {
-            try? FileManager.default.createDirectory(atPath: bundledHome + "/.config/sunshine",
-                                                     withIntermediateDirectories: true)
+            prepareBundledHome()
             status = run("/usr/bin/open", ["--env", "HOME=\(bundledHome)", "-a", launchPath(for: path)])
         } else {
             status = run("/usr/bin/open", ["-a", path])
@@ -255,9 +254,249 @@ package struct SystemSunshineHost: SunshineHosting {
         let environment = isBundled(path: path) ? ["HOME": bundledHome] : nil
         // Same copy start() launches, so --creds and the running host are one build.
         let binary = isBundled(path: path) ? launchPath(for: path) : path
-        return run(binary + "/Contents/MacOS/Sunshine", ["--creds", username, password],
-                   environment: environment) == 0
+        let ok = run(binary + "/Contents/MacOS/Sunshine", ["--creds", username, password],
+                     environment: environment) == 0
+        // --creds rewrites the state file and can stringify
+        // root.named_devices; repair types (and re-pin the server id)
+        // before the next start reads it (Solinear).
+        if ok, isBundled(path: path) { prepareBundledHome() }
+        return ok
     }
+
+    /// Bundled Sunshine config folder (its isolated HOME's
+    /// ~/.config/sunshine).
+    package var bundledConfigDir: String {
+        bundledHome + "/.config/sunshine"
+    }
+
+    /// Solinear host preparation, bundled copy only: pin the server
+    /// uniqueid in the state file so it cannot drift (a drifted id
+    /// makes paired clients refuse to reconnect), repair
+    /// named_devices types --creds stringified, and write the
+    /// global prep commands (caffeinate anti-sleep + hot corners off
+    /// during a stream, restored after) into sunshine.conf.
+    package func prepareBundledHome() {
+        let fm = FileManager.default
+        try? fm.createDirectory(atPath: bundledConfigDir,
+                                withIntermediateDirectories: true)
+        let statePath = bundledConfigDir + "/sunshine_state.json"
+        let pinPath = bundledConfigDir + "/nx2apple-pinned-server-id.txt"
+        let pinned = (try? String(contentsOfFile: pinPath, encoding: .utf8))?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let stateData = fm.contents(atPath: statePath)
+        let (repaired, serverId) = Self.repairedState(
+            data: stateData, pinnedId: (pinned?.isEmpty == false) ? pinned : nil)
+        if let repaired {
+            try? repaired.write(to: URL(fileURLWithPath: statePath),
+                                options: .atomic)
+        }
+        if let serverId, pinned != serverId {
+            try? serverId.write(toFile: pinPath, atomically: true,
+                                encoding: .utf8)
+        }
+        // Prep script + conf merge.
+        let scriptPath = bundledConfigDir + "/nx2apple-prep.sh"
+        try? Self.prepScript.write(toFile: scriptPath, atomically: true,
+                                   encoding: .utf8)
+        _ = run("/bin/chmod", ["755", scriptPath])
+        let confPath = bundledConfigDir + "/sunshine.conf"
+        let existing = (try? String(contentsOfFile: confPath,
+                                    encoding: .utf8)) ?? ""
+        if let merged = Self.confWithPrepCommands(existing, scriptPath: scriptPath),
+           merged != existing {
+            try? merged.write(toFile: confPath, atomically: true,
+                              encoding: .utf8)
+        }
+    }
+
+    /// Pure state repair (Solinear pin_server_id + named_devices
+    /// type fix). Returns the JSON to write (nil when nothing needs
+    /// writing) and the server id now in effect. A pinned id wins
+    /// over a drifted/missing state id; with neither, a fresh UUID
+    /// is minted and pinned. named_devices arriving as a JSON string
+    /// (or an array of JSON strings, or enabled as "true") is
+    /// restored to real JSON types; unparseable entries drop rather
+    /// than break Sunshine's state load.
+    package static func repairedState(
+        data: Data?, pinnedId: String?
+    ) -> (data: Data?, serverId: String?) {
+        var root: [String: Any] = [:]
+        var changed = false
+        if let data,
+           let object = try? JSONSerialization.jsonObject(with: data),
+           let dictionary = object as? [String: Any] {
+            root = dictionary
+        } else if data != nil {
+            changed = true   // unreadable state: rebuild minimal root
+        }
+        var inner = root["root"] as? [String: Any] ?? [:]
+        if root["root"] == nil { changed = true }
+
+        let stateId = (inner["uniqueid"] as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let serverId: String
+        if let pinnedId, !pinnedId.isEmpty {
+            serverId = pinnedId
+            if stateId != pinnedId {
+                inner["uniqueid"] = pinnedId
+                changed = true
+            }
+        } else if let stateId, !stateId.isEmpty {
+            serverId = stateId
+        } else {
+            serverId = UUID().uuidString
+            inner["uniqueid"] = serverId
+            changed = true
+        }
+
+        if let devices = inner["named_devices"] {
+            let repaired = repairedNamedDevices(devices)
+            if !jsonEqual(repaired, devices) {
+                inner["named_devices"] = repaired
+                changed = true
+            }
+        }
+        guard changed else { return (nil, serverId) }
+        root["root"] = inner
+        let out = try? JSONSerialization.data(
+            withJSONObject: root, options: [.prettyPrinted, .sortedKeys])
+        return (out, serverId)
+    }
+
+    private static func repairedNamedDevices(_ value: Any) -> [[String: Any]] {
+        var entries: [Any] = []
+        if let array = value as? [Any] {
+            entries = array
+        } else if let string = value as? String,
+                  let data = string.data(using: .utf8),
+                  let parsed = try? JSONSerialization.jsonObject(with: data),
+                  let array = parsed as? [Any] {
+            entries = array
+        }
+        return entries.compactMap { entry in
+            var device: [String: Any]?
+            if let dictionary = entry as? [String: Any] {
+                device = dictionary
+            } else if let string = entry as? String,
+                      let data = string.data(using: .utf8),
+                      let parsed = try? JSONSerialization.jsonObject(with: data),
+                      let dictionary = parsed as? [String: Any] {
+                device = dictionary
+            }
+            guard var device else { return nil }
+            if let enabled = device["enabled"] as? String {
+                device["enabled"] = (enabled.lowercased() == "true")
+            }
+            return device
+        }
+    }
+
+    private static func jsonEqual(_ lhs: Any, _ rhs: Any) -> Bool {
+        guard JSONSerialization.isValidJSONObject([lhs]),
+              JSONSerialization.isValidJSONObject([rhs]),
+              let a = try? JSONSerialization.data(
+                withJSONObject: [lhs], options: [.sortedKeys]),
+              let b = try? JSONSerialization.data(
+                withJSONObject: [rhs], options: [.sortedKeys]) else {
+            return false
+        }
+        return a == b
+    }
+
+    /// Merge our global_prep_cmd entry into sunshine.conf, keeping
+    /// every other line and any user prep commands. Nil when the
+    /// existing value cannot be parsed (leave the file alone).
+    package static func confWithPrepCommands(
+        _ conf: String, scriptPath: String
+    ) -> String? {
+        let ours: [String: Any] = [
+            "do": "\(scriptPath) do",
+            "undo": "\(scriptPath) undo",
+            "elevated": false,
+        ]
+        var lines = conf.components(separatedBy: "\n")
+        var found = false
+        for index in lines.indices {
+            let line = lines[index].trimmingCharacters(in: .whitespaces)
+            guard line.hasPrefix("global_prep_cmd") else { continue }
+            found = true
+            guard let equals = line.firstIndex(of: "=") else { return nil }
+            let value = String(line[line.index(after: equals)...])
+                .trimmingCharacters(in: .whitespaces)
+            var commands: [[String: Any]] = []
+            if !value.isEmpty, value != "[]" {
+                guard let data = value.data(using: .utf8),
+                      let parsed = try? JSONSerialization.jsonObject(with: data),
+                      let array = parsed as? [[String: Any]] else {
+                    return nil
+                }
+                commands = array.filter {
+                    !(($0["do"] as? String)?.contains("nx2apple-prep") ?? false)
+                }
+            }
+            commands.append(ours)
+            guard let data = try? JSONSerialization.data(
+                withJSONObject: commands, options: [.sortedKeys]),
+                  let json = String(data: data, encoding: .utf8) else {
+                return nil
+            }
+            lines[index] = "global_prep_cmd = \(json)"
+        }
+        if !found {
+            guard let data = try? JSONSerialization.data(
+                withJSONObject: [ours], options: [.sortedKeys]),
+                  let json = String(data: data, encoding: .utf8) else {
+                return nil
+            }
+            if let last = lines.last, !last.isEmpty { lines.append("") }
+            lines.append("global_prep_cmd = \(json)")
+            lines.append("")
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    /// Prep commands run by Sunshine around every app launch
+    /// (Solinear Mac conf): keep the Mac awake and disable hot
+    /// corners while streaming, restore both after. Hot-corner
+    /// values are saved before first change and restored verbatim.
+    package static let prepScript = """
+        #!/bin/sh
+        # NX2Apple streaming prep (Solinear-style): anti-sleep + hot corners.
+        DIR="$(cd "$(dirname "$0")" && pwd)"
+        PID_FILE="$DIR/nx2apple-caffeinate.pid"
+        CORNERS_FILE="$DIR/nx2apple-hot-corners.txt"
+        case "$1" in
+          do)
+            if [ ! -f "$PID_FILE" ] || ! kill -0 "$(cat "$PID_FILE" 2>/dev/null)" 2>/dev/null; then
+              nohup /usr/bin/caffeinate -dimsu -t 43200 >/dev/null 2>&1 &
+              echo $! > "$PID_FILE"
+            fi
+            if [ ! -f "$CORNERS_FILE" ]; then
+              for key in wvous-tl-corner wvous-tr-corner wvous-bl-corner wvous-br-corner wvous-tl-modifier wvous-tr-modifier wvous-bl-modifier wvous-br-modifier; do
+                echo "$key $(defaults read com.apple.dock $key 2>/dev/null || echo 0)" >> "$CORNERS_FILE"
+              done
+            fi
+            for key in wvous-tl-corner wvous-tr-corner wvous-bl-corner wvous-br-corner; do
+              defaults write com.apple.dock $key -int 0
+            done
+            killall Dock 2>/dev/null
+            ;;
+          undo)
+            if [ -f "$PID_FILE" ]; then
+              kill "$(cat "$PID_FILE")" 2>/dev/null
+              rm -f "$PID_FILE"
+            fi
+            if [ -f "$CORNERS_FILE" ]; then
+              while read -r key value; do
+                defaults write com.apple.dock "$key" -int "$value"
+              done < "$CORNERS_FILE"
+              rm -f "$CORNERS_FILE"
+              killall Dock 2>/dev/null
+            fi
+            ;;
+        esac
+        exit 0
+        """
 
     private func run(_ tool: String, _ arguments: [String],
                      environment: [String: String]? = nil) -> Int32 {

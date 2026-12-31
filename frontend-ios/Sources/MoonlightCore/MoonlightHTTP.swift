@@ -93,6 +93,16 @@ public struct MoonlightHTTPClient: Sendable {
                          value: configuration.playAudioOnPC ? "1" : "0"),
             URLQueryItem(name: "surroundAudioInfo",
                          value: String(configuration.audioConfiguration.surroundAudioInfo)),
+            // moonlight-ios HttpManager launch/resume: tell the host
+            // which gamepads are already connected so it pre-allocates
+            // and persists them (gcpersist=1, multi-controller on).
+            // Without these the host launches not knowing any pad
+            // exists; sent packets alone do not prove it built one.
+            URLQueryItem(name: "remoteControllersBitmap",
+                         value: String(configuration.remoteControllersBitmap)),
+            URLQueryItem(name: "gcmap",
+                         value: String(configuration.remoteControllersBitmap)),
+            URLQueryItem(name: "gcpersist", value: "1"),
         ]
         #if os(iOS) || os(tvOS)
         if let extra = LiGetLaunchUrlQueryParameters() {
@@ -334,7 +344,9 @@ public final class LimelightTransport: MoonlightTransport, @unchecked Sendable {
         start(current, pin: pin)
     }
 
-    public func disconnect() {
+    public func disconnect() { disconnect(quitHostApp: true) }
+
+    public func disconnect(quitHostApp: Bool) {
         lock.lock()
         generation += 1
         let oldAttempt = attempt
@@ -355,7 +367,7 @@ public final class LimelightTransport: MoonlightTransport, @unchecked Sendable {
         // resume state), so the Mac launcher never saw the session end and
         // stayed full screen. /cancel is Moonlight's quit; the host then
         // reports FREE/currentgame=0 and the launcher leaves full screen.
-        guard oldSession != nil, oldAttempt?.configuration.quitAppOnDisconnect != false, let host = oldAttempt?.host,
+        guard quitHostApp, oldSession != nil, oldAttempt?.configuration.quitAppOnDisconnect != false, let host = oldAttempt?.host,
               let record = store.loadRecord(address: host.address) else { return }
         let quitExecutor = PairingHTTPExecutor(
             hostAddress: host.address, httpsPort: record.httpsPort,
@@ -717,7 +729,7 @@ public final class LimelightTransport: MoonlightTransport, @unchecked Sendable {
         }
         let sessionUrl: String?
         do {
-            StreamingLog.record("\(verb) app \(app.title) id=\(app.id) mode=\(configuration.width)x\(configuration.height)x\(configuration.frameRate)")
+            StreamingLog.record("\(verb) app \(app.title) id=\(app.id) mode=\(configuration.width)x\(configuration.height)x\(configuration.frameRate) remoteControllersBitmap=\(configuration.remoteControllersBitmap) gcmap=\(configuration.remoteControllersBitmap) gcpersist=1")
             let data = try await executor.send(
                 PairingHTTPRequest(path: url.path,
                                    query: url.query,

@@ -174,10 +174,20 @@ final class StreamingCoreTests: XCTestCase {
                        "https://192.168.1.10:47984/serverinfo?uniqueid=uid1")
         XCTAssertEqual(client.appListRequest()?.url?.path, "/applist")
         XCTAssertEqual(client.quitRequest()?.url?.path, "/cancel")
+        var launchConfig = StreamingConfiguration(platform: .iPhone)
+        launchConfig.remoteControllersBitmap = 1
         let launch = client.launchRequest(verb: "launch", appId: "7",
-                                          configuration: StreamingConfiguration(platform: .iPhone),
+                                          configuration: launchConfig,
                                           riKeyHex: "ab", riKeyId: 3)
         XCTAssertTrue(launch?.url?.absoluteString.contains("mode=1920x1080x60") == true)
+        // moonlight-ios launch gamepad pre-allocation parameters.
+        XCTAssertTrue(launch?.url?.absoluteString.contains("remoteControllersBitmap=1") == true)
+        XCTAssertTrue(launch?.url?.absoluteString.contains("gcmap=1") == true)
+        XCTAssertTrue(launch?.url?.absoluteString.contains("gcpersist=1") == true)
+        let resume = client.launchRequest(verb: "resume", appId: "7",
+                                          configuration: launchConfig,
+                                          riKeyHex: "ab", riKeyId: 3)
+        XCTAssertTrue(resume?.url?.absoluteString.contains("remoteControllersBitmap=1") == true)
         XCTAssertNil(client.launchRequest(verb: "bogus", appId: "7",
                                           configuration: StreamingConfiguration(platform: .iPhone),
                                           riKeyHex: "ab", riKeyId: 3))

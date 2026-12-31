@@ -106,8 +106,14 @@ final class MoonlightStreamTests: XCTestCase {
         settings.resolution = .p1440
         settings.frameRate = 120
         settings.bitRateMbps = 80
+        settings.swapABXYButtons = true
         let data = try JSONEncoder().encode(settings)
         XCTAssertEqual(try JSONDecoder().decode(StreamingSettings.self, from: data), settings)
+        // Persisted settings from before the swap key decode with it off.
+        let legacy = Data("{\"frameRate\":90}".utf8)
+        let decoded = try JSONDecoder().decode(StreamingSettings.self, from: legacy)
+        XCTAssertEqual(decoded.frameRate, 90)
+        XCTAssertFalse(decoded.swapABXYButtons)
     }
 
     func testControllerKeyboardFallbackMapping() {
@@ -148,7 +154,10 @@ final class MoonlightStreamTests: XCTestCase {
         XCTAssertTrue(StreamingControllerKeyboard.heldKeys(state).isEmpty)
     }
 
-    func testNintendoLayoutSwapsFaceButtonsOnTheWireOnly() {
+    func testSwapFaceButtonsOnlyWhenSettingOn() {
+        // Default off (moonlight-ios): labels go as-is, even Nintendo.
+        XCTAssertFalse(StreamingSettings(platform: .iPhone).swapABXYButtons)
+        XCTAssertFalse(StreamingConfiguration(platform: .iPhone).swapABXYButtons)
         var state = StreamingControllerState()
         state.buttonFlags = StreamingControllerState.Button.a
             | StreamingControllerState.Button.x
@@ -200,8 +209,12 @@ final class MoonlightStreamTests: XCTestCase {
     }
 
     func testControllerArrivalIdentity() {
+        // moonlight-ios arrival only recognises Xbox/PS; Nintendo
+        // pads report UNKNOWN, never LI_CTYPE_NINTENDO.
         XCTAssertEqual(StreamingControllerState.controllerType(
-            productCategory: "Nintendo Switch Pro Controller"), 3)
+            productCategory: "Nintendo Switch Pro Controller"), 0)
+        XCTAssertEqual(StreamingControllerState.controllerType(
+            productCategory: "Nintendo Switch Joy-Con (L/R)"), 0)
         XCTAssertEqual(StreamingControllerState.controllerType(
             productCategory: "Xbox One"), 1)
         XCTAssertEqual(StreamingControllerState.controllerType(

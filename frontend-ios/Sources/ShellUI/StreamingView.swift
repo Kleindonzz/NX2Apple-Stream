@@ -25,12 +25,14 @@ import UIKit
 /// input return are wired; inLibrary embeds the decode surface below.
 public struct StreamingView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var core = StreamingCore()
     @State private var newHost = ""
     @State private var showLog = false
     @State private var touchActive = false
     @State private var touchUnsupported = false
     @State private var showStreamControls = true
+    @State private var resignTimer: Task<Void, Never>?
 
     public init() {}
 
@@ -66,9 +68,35 @@ public struct StreamingView: View {
         .onDisappear {
             core.stopDiscovery()
             setStreamOrientation(landscape: false)
+            resignTimer?.cancel()
+            setIdleTimerDisabled(false)
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            // moonlight-ios lifecycle: background terminates the stream
+            // at once; resign-active gets a 60 s grace timer (control
+            // centre / notification shade) before terminating.
+            switch newPhase {
+            case .background:
+                resignTimer?.cancel()
+                core.disconnectForBackground(reason: "app backgrounded")
+            case .inactive:
+                resignTimer?.cancel()
+                resignTimer = Task {
+                    try? await Task.sleep(for: .seconds(60))
+                    if !Task.isCancelled {
+                        core.disconnectForBackground(
+                            reason: "app inactive for 60s")
+                    }
+                }
+            case .active:
+                resignTimer?.cancel()
+            @unknown default:
+                break
+            }
         }
         .onChange(of: phase == .inLibrary) { wasStreaming, streaming in
             showStreamControls = true
+            setIdleTimerDisabled(streaming)
             setStreamOrientation(landscape: streaming)
             // Disconnect cancels full screen: a manual disconnect (phase
             // back to idle) closes the full-screen cover entirely, back to
@@ -241,6 +269,7 @@ public struct StreamingView: View {
                 Text(ShellStrings.text("Stretch to fill")).tag(StreamingVideoScaling.stretch)
             }
             Toggle(ShellStrings.text("Show performance stats"), isOn: $core.settings.showStats)
+            Toggle(ShellStrings.text("Swap A/B and X/Y buttons"), isOn: $core.settings.swapABXYButtons)
             Text(ShellStrings.text("Moonlight settings for the next connection. If the picture is black, try the H.264 codec."))
                 .font(.caption).foregroundStyle(.secondary)
         } header: {
@@ -298,7 +327,7 @@ public struct StreamingView: View {
         case .idle:
             Text(ShellStrings.text("Pairing shows a PIN here. Type it on the Mac under Settings, Streaming, and the stream opens straight into the launcher library."))
                 .foregroundStyle(.secondary)
-            Button(ShellStrings.text("Pair and open the library")) { core.startPairing() }
+            Button(ShellStrings.text("Pair and open the library")) { connect() }
         case .pairing(let pin):
             VStack(spacing: 8) {
                 Text(ShellStrings.text("Type this PIN on the Mac"))
@@ -335,7 +364,7 @@ public struct StreamingView: View {
         case .failed(let failure), .disconnected(let failure):
             Label(failure.localizedMessage(), systemImage: "exclamationmark.triangle.fill")
                 .foregroundStyle(.orange)
-            Button(ShellStrings.text("Try again")) { core.startPairing() }
+            Button(ShellStrings.text("Try again")) { connect() }
         case .coreUnavailable:
             Label(ShellStrings.text("The Moonlight core is not inside this launcher yet, so pairing cannot start here."), systemImage: "wrench.and.screwdriver")
                 .foregroundStyle(.orange)
@@ -469,6 +498,14 @@ public struct StreamingView: View {
         #endif
     }
 
+    /// Keep the screen awake while streaming (moonlight-ios
+    /// idleTimerDisabled), balanced on exit/disappear.
+    private func setIdleTimerDisabled(_ disabled: Bool) {
+        #if os(iOS)
+        UIApplication.shared.isIdleTimerDisabled = disabled
+        #endif
+    }
+
     private func setStreamOrientation(landscape: Bool) {
         #if os(iOS)
         let mask: UIInterfaceOrientationMask = landscape ? .landscape : .allButUpsideDown
@@ -593,6 +630,24 @@ public struct StreamingView: View {
         var lastAnalogLog = Date.distantPast
         var loggedNoController = false
         var loggedUnsupportedSignature = ""
+        var gestureDisabledController: GCController?
+
+        // moonlight-ios: while a pad drives the stream its system
+        // gestures are disabled so Home/Share reach the host instead
+        // of iOS. Restored when selection changes or polling stops.
+        func setSystemGesturesDisabled(_ controller: GCController?) {
+            if let previous = gestureDisabledController, previous !== controller {
+                for element in previous.physicalInputProfile.allElements {
+                    element.preferredSystemGestureState = .enabled
+                }
+            }
+            gestureDisabledController = controller
+            if let controller {
+                for element in controller.physicalInputProfile.allElements {
+                    element.preferredSystemGestureState = .disabled
+                }
+            }
+        }
 
         func controllerDescription(_ controller: GCController) -> String {
             let name = controller.vendorName ?? controller.productCategory
@@ -631,9 +686,10 @@ public struct StreamingView: View {
                     sentCount = 0
                     lastSummary = Date()
                     lastAnalogLog = .distantPast
+                    setSystemGesturesDisabled(controller)
                     StreamingLog.record(
                         "controller detected \(controllerDescription(controller)) "
-                        + "extended=true selectedIndex=\(selectedIndex) controllers=\(controllers.count)")
+                        + "extended=true selectedIndex=\(selectedIndex) controllers=\(controllers.count) systemGestures=disabled")
                 }
                 loggedNoController = false
                 loggedUnsupportedSignature = ""
@@ -659,9 +715,9 @@ public struct StreamingView: View {
                 if pad.dpad.left.isPressed { flags |= StreamingControllerState.Button.left }
                 if pad.dpad.right.isPressed { flags |= StreamingControllerState.Button.right }
                 state.buttonFlags = flags
-                state.swapABXY = StreamingControllerState.isNintendoLayout(
-                    productCategory: controller.productCategory,
-                    vendorName: controller.vendorName)
+                // Label-based by default; only the user's swap setting
+                // exchanges positions, once (moonlight-ios default).
+                state.swapABXY = core.settings.swapABXYButtons
                 state.controllerType = StreamingControllerState.controllerType(
                     productCategory: controller.productCategory,
                     vendorName: controller.vendorName)
@@ -739,6 +795,7 @@ public struct StreamingView: View {
                     lastSummary = now
                 }
             } else if let disconnectedID = selectedID {
+                setSystemGesturesDisabled(nil)
                 var removal = StreamingControllerState()
                 removal.activeGamepadMask = 0
                 core.sendController(removal)
@@ -773,8 +830,21 @@ public struct StreamingView: View {
             }
             try? await Task.sleep(for: .milliseconds(16))
         }
+        setSystemGesturesDisabled(nil)
         StreamingLog.record(
             "controller polling stopped selected=\(selectedName.isEmpty ? "none" : selectedName) sent=\(sentCount)")
+    }
+
+    /// Fill the launch gamepad mask from pads connected right now
+    /// (moonlight-ios getConnectedGamepadMask), then connect. The
+    /// settings rebuild would wipe it, so it is set at tap time.
+    private func connect() {
+        let pads = GCController.controllers().filter { $0.extendedGamepad != nil }
+        var mask = 0
+        for index in pads.indices.prefix(4) { mask |= 1 << index }
+        core.configuration.remoteControllersBitmap = mask
+        StreamingLog.record("connect tapped controllers=\(pads.count) remoteControllersBitmap=\(mask)")
+        core.startPairing()
     }
 
     // MARK: - Hosts

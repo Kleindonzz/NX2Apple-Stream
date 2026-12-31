@@ -29,6 +29,14 @@ public struct StreamingConfiguration: Equatable, Sendable {
     public var quitAppOnDisconnect = true
     public var videoScaling: StreamingVideoScaling = .stretch
     public var showStats = false
+    /// Bitmask of gamepads connected when launch/resume is sent
+    /// (moonlight-ios getConnectedGamepadMask). The page fills this in
+    /// at connect time; 0 means no pad was connected then.
+    public var remoteControllersBitmap = 0
+    /// Moonlight's swapABXYButtons setting: off by default, face
+    /// buttons go by printed label. On swaps A<->B and X<->Y once,
+    /// into Xbox positions, for hosts/games that read by position.
+    public var swapABXYButtons = false
 
     public init(platform: StreamingPlatform = .current) {
         self.platform = platform
@@ -91,6 +99,9 @@ public protocol MoonlightTransport: AnyObject {
     /// The waiting PIN timed out and the core minted a fresh one (never reused).
     func pairingPinRegenerated(_ pin: String)
     func disconnect()
+    /// Disconnect without quitting the host app session (app went to
+    /// background; the session stays resumable on the host).
+    func disconnect(quitHostApp: Bool)
     /// Controller state for `LiSendMultiControllerEvent`. No-op before streaming.
     func sendController(_ state: StreamingControllerState)
     /// Hardware decode surface to embed while streaming, nil when this
@@ -113,6 +124,7 @@ public protocol MoonlightTransport: AnyObject {
 /// Reports nothing and claims no availability, so pairing ends in `.coreUnavailable`.
 /// `LimelightTransport` in MoonlightHTTP.swift is the real HTTP seam behind it.
 public extension MoonlightTransport {
+    func disconnect(quitHostApp: Bool) { disconnect() }
     func pairingPinRegenerated(_ pin: String) {}
     var streamDisplayLayer: CALayer? { nil }
     var streamStatsText: String { "" }

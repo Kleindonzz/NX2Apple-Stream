@@ -13,21 +13,20 @@ public struct StreamingControllerState: Equatable, Sendable {
     public var leftStickY: Int16 = 0
     public var rightStickX: Int16 = 0
     public var rightStickY: Int16 = 0
-    /// The pad reports face buttons by Nintendo label (GameController's
-    /// buttonA is the printed A, on the right), so the wire flags must
-    /// swap A<->B and X<->Y into Xbox positions: Limelight flags are
-    /// positional (A bottom, B right, X left, Y top) and the Mac side
-    /// reads a virtual pad by position in the Nintendo layout (bottom
-    /// is Switch B, right is Switch A). Without the swap every face
-    /// button landed on its neighbour (device report: mapping all
-    /// wrong, only the sticks behaved). This is moonlight-ios's
-    /// swapABXYButtons, applied automatically for Nintendo-layout pads.
+    /// Face buttons send by printed label by default (GameController's
+    /// buttonA is the printed A on Nintendo and Xbox alike), matching
+    /// moonlight-ios: its swapABXYButtons is a manual setting, off by
+    /// default, never applied automatically for Nintendo pads. The
+    /// settings switch turns this on to swap A<->B and X<->Y once into
+    /// Xbox positions for a host/game that reads by position; it must
+    /// never stack with a host-side position mapping (double swap).
     /// `buttonFlags` itself stays label-based, so the keyboard fallback
     /// and logs keep naming the button the player pressed.
     public var swapABXY: Bool = false
-    /// Limelight controller type (LI_CTYPE_*): unknown 0, Xbox 1, PS 2,
-    /// Nintendo 3. Reported in the arrival event so the host emulates
-    /// the right pad (moonlight-ios reportControllerArrival).
+    /// Limelight controller type (LI_CTYPE_*): unknown 0, Xbox 1, PS 2.
+    /// Nintendo pads report unknown, exactly like moonlight-ios
+    /// ControllerArrival, which only recognises Xbox/PlayStation and
+    /// never sends LI_CTYPE_NINTENDO.
     public var controllerType: UInt8 = 0
     /// LI_CCAP_* capabilities actually implemented: analog triggers
     /// only. Rumble/gyro/battery are not claimed until their callbacks
@@ -39,7 +38,6 @@ public struct StreamingControllerState: Equatable, Sendable {
     public static func controllerType(productCategory: String,
                                       vendorName: String? = nil) -> UInt8 {
         let text = (productCategory + " " + (vendorName ?? "")).lowercased()
-        if isNintendoLayout(productCategory: productCategory, vendorName: vendorName) { return 3 }
         if text.contains("xbox") { return 1 }
         if text.contains("dualshock") || text.contains("dualsense")
             || text.contains("playstation") || text.contains("sony") { return 2 }

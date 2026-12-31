@@ -18,15 +18,25 @@ dm/third_party/README.md.
 
 Sunshine pairing management ports logic from Solinear
 (https://github.com/v7ren/solinear, GPL-3.0): stale duplicate pairing
-cleanup and IPv6-mapped address matching, translated Rust -> Swift in
+cleanup, IPv6-mapped address matching, pinned server uniqueid
+(pin_server_id), named_devices type repair after --creds, and the
+Mac host prep commands (caffeinate anti-sleep, hot corners off while
+streaming), translated Rust -> Swift in
 frontend/Sources/NXCore/SunshineHost.swift and
 frontend/Sources/NXModel/SunshineStore.swift. OpenXMB
 (https://github.com/phenom64/OpenXMB, GPL-3.0) was used as a reference
 for launcher-embedded Sunshine PIN submission. Controller input
 reporting (arrival event with type/supported buttons/capabilities,
-Home/Share flags, ABXY swap) follows moonlight-ios
-(https://github.com/moonlight-stream/moonlight-ios, GPL-3.0)
-Limelight/Input/ControllerSupport.m, reimplemented in Swift in
+Home/Share flags, label-based face buttons with manual swapABXYButtons
+default off, Xbox/PS-only arrival type), launch/resume gamepad
+parameters (remoteControllersBitmap/gcmap/gcpersist), background
+termination with resign-active grace timer, system-gesture disabling,
+audio backpressure/PLC and video IDR/pacing behaviour follow
+moonlight-ios (https://github.com/moonlight-stream/moonlight-ios,
+GPL-3.0) Limelight/Input/ControllerSupport.m,
+Limelight/Network/HttpManager.m and the stream lifecycle,
+reimplemented in Swift in
 frontend-ios/Sources/MoonlightCore/StreamingInput.swift,
-MoonlightStream.swift and ShellUI/StreamingView.swift. GPL-3.0 license text:
+MoonlightHTTP.swift, MoonlightStream.swift, StreamingCore.swift and
+ShellUI/StreamingView.swift. GPL-3.0 license text:
 https://www.gnu.org/licenses/gpl-3.0.txt

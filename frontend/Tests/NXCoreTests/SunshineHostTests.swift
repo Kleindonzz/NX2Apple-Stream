@@ -205,4 +205,51 @@ final class SunshineHostTests: XCTestCase {
         XCTAssertFalse(SunshineServerInfo.hasEstablishedClient(lsofOutput:
             "moonlight 124 user 10u IPv4 0x0 0t0 TCP 192.168.10.178:51000->192.168.10.50:48010 (ESTABLISHED)"))
     }
+
+    func testRepairedStatePinsServerIdAndFixesNamedDevices() throws {
+        // Drifted id: pinned wins, stringified named_devices restored.
+        let drifted = Data(#"{"root":{"uniqueid":"DRIFTED","named_devices":"[{\"name\":\"NX2Apple-iPhone\",\"uuid\":\"u1\",\"enabled\":\"true\"}]"}}"#.utf8)
+        let (data, serverId) = SystemSunshineHost.repairedState(
+            data: drifted, pinnedId: "PINNED-ID")
+        XCTAssertEqual(serverId, "PINNED-ID")
+        let object = try JSONSerialization.jsonObject(with: XCTUnwrap(data)) as? [String: Any]
+        let root = object?["root"] as? [String: Any]
+        XCTAssertEqual(root?["uniqueid"] as? String, "PINNED-ID")
+        let devices = root?["named_devices"] as? [[String: Any]]
+        XCTAssertEqual(devices?.first?["name"] as? String, "NX2Apple-iPhone")
+        XCTAssertEqual(devices?.first?["enabled"] as? Bool, true)
+        // Healthy state with matching pin: nothing to write.
+        let healthy = Data(#"{"root":{"uniqueid":"PINNED-ID","named_devices":[]}}"#.utf8)
+        XCTAssertNil(SystemSunshineHost.repairedState(
+            data: healthy, pinnedId: "PINNED-ID").data)
+        // No state, no pin: mint and report a fresh id.
+        let fresh = SystemSunshineHost.repairedState(data: nil, pinnedId: nil)
+        XCTAssertNotNil(fresh.data)
+        XCTAssertFalse(fresh.serverId?.isEmpty ?? true)
+        // Existing id, no pin yet: keep it (caller records the pin).
+        let existing = Data(#"{"root":{"uniqueid":"KEEP-ME"}}"#.utf8)
+        XCTAssertEqual(SystemSunshineHost.repairedState(
+            data: existing, pinnedId: nil).serverId, "KEEP-ME")
+    }
+
+    func testConfWithPrepCommandsMergesAndPreserves() throws {
+        let merged = try XCTUnwrap(SystemSunshineHost.confWithPrepCommands(
+            "sunshine_name = NX2Apple\n", scriptPath: "/tmp/nx2apple-prep.sh"))
+        XCTAssertTrue(merged.contains("sunshine_name = NX2Apple"))
+        XCTAssertTrue(merged.contains("global_prep_cmd ="))
+        XCTAssertTrue(merged.contains("nx2apple-prep.sh do"))
+        // Re-merge replaces our entry instead of stacking duplicates,
+        // and keeps a user prep command.
+        let user = #"global_prep_cmd = [{"do":"echo hi","undo":"echo bye","elevated":false}]"# + "\n"
+        let once = try XCTUnwrap(SystemSunshineHost.confWithPrepCommands(
+            user, scriptPath: "/tmp/nx2apple-prep.sh"))
+        let twice = try XCTUnwrap(SystemSunshineHost.confWithPrepCommands(
+            once, scriptPath: "/tmp/nx2apple-prep.sh"))
+        XCTAssertEqual(once, twice)
+        XCTAssertTrue(twice.contains("echo hi"))
+        XCTAssertEqual(twice.components(separatedBy: "nx2apple-prep.sh do").count, 2)
+        // Unparseable existing value: leave the file alone.
+        XCTAssertNil(SystemSunshineHost.confWithPrepCommands(
+            "global_prep_cmd = not-json\n", scriptPath: "/tmp/nx2apple-prep.sh"))
+    }
 }

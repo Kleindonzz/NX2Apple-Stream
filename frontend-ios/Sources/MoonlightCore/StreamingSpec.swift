@@ -340,6 +340,9 @@ public struct StreamingSettings: Codable, Equatable, Sendable {
     public var quitAppOnDisconnect: Bool
     public var videoScaling: StreamingVideoScaling
     public var showStats: Bool
+    /// Swap A/B and X/Y into Xbox positions (moonlight-ios
+    /// swapABXYButtons). Default off: buttons send by printed label.
+    public var swapABXYButtons: Bool
 
     public init(platform: StreamingPlatform = .current) {
         switch platform {
@@ -358,6 +361,41 @@ public struct StreamingSettings: Codable, Equatable, Sendable {
         quitAppOnDisconnect = true
         videoScaling = .stretch
         showStats = false
+        swapABXYButtons = false
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case resolution, frameRate, bitRateMbps, codecPreference, enableHDR
+        case framePacing, audioConfiguration, playAudioOnPC
+        case optimizeGameSettings, quitAppOnDisconnect, videoScaling
+        case showStats, swapABXYButtons
+    }
+
+    /// Older persisted settings lack newer keys; decode what is there
+    /// and keep defaults for the rest instead of resetting everything.
+    public init(from decoder: Decoder) throws {
+        self.init()
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        resolution = try container.decodeIfPresent(
+            StreamingResolutionPreset.self, forKey: .resolution) ?? resolution
+        frameRate = try container.decodeIfPresent(Int.self, forKey: .frameRate) ?? frameRate
+        bitRateMbps = try container.decodeIfPresent(Int.self, forKey: .bitRateMbps) ?? bitRateMbps
+        codecPreference = try container.decodeIfPresent(
+            StreamingCodecPreference.self, forKey: .codecPreference) ?? codecPreference
+        enableHDR = try container.decodeIfPresent(Bool.self, forKey: .enableHDR) ?? enableHDR
+        framePacing = try container.decodeIfPresent(Bool.self, forKey: .framePacing) ?? framePacing
+        audioConfiguration = try container.decodeIfPresent(
+            StreamingAudioConfiguration.self, forKey: .audioConfiguration) ?? audioConfiguration
+        playAudioOnPC = try container.decodeIfPresent(Bool.self, forKey: .playAudioOnPC) ?? playAudioOnPC
+        optimizeGameSettings = try container.decodeIfPresent(
+            Bool.self, forKey: .optimizeGameSettings) ?? optimizeGameSettings
+        quitAppOnDisconnect = try container.decodeIfPresent(
+            Bool.self, forKey: .quitAppOnDisconnect) ?? quitAppOnDisconnect
+        videoScaling = try container.decodeIfPresent(
+            StreamingVideoScaling.self, forKey: .videoScaling) ?? videoScaling
+        showStats = try container.decodeIfPresent(Bool.self, forKey: .showStats) ?? showStats
+        swapABXYButtons = try container.decodeIfPresent(
+            Bool.self, forKey: .swapABXYButtons) ?? swapABXYButtons
     }
 
     /// Frame rates Moonlight offers.
@@ -379,6 +417,7 @@ public struct StreamingSettings: Codable, Equatable, Sendable {
         config.quitAppOnDisconnect = quitAppOnDisconnect
         config.videoScaling = videoScaling
         config.showStats = showStats
+        config.swapABXYButtons = swapABXYButtons
         return config
     }
 }

@@ -54,6 +54,14 @@ public final class MoonlightStreamSession: @unchecked Sendable {
     private var opusSamplesPerFrame: Int32 = 240
     private var audioFramesDecoded = 0
     private var audioDecodeFailures = 0
+    private var audioBuffersInFlight = 0
+    private var audioDroppedBackpressure = 0
+    private var audioPlcFrames = 0
+    /// True after a DR_NEED_IDR until a frame submits again: held
+    /// frames after the first are dropped with DR_OK so the host is
+    /// asked for one IDR, not one per held frame (IDR storm).
+    private var idrRequestOutstanding = false
+    private var displayRefreshRate = 60
     private var displayLink: CADisplayLink?
     private var displayLinkTarget: DisplayLinkTarget?
     private var attachedSuperlayer: CALayer?
@@ -231,9 +239,15 @@ public final class MoonlightStreamSession: @unchecked Sendable {
             arCallbacks.stop = { MoonlightStreamSession.current?.audioStop() }
             arCallbacks.cleanup = { MoonlightStreamSession.current?.audioCleanup() }
             arCallbacks.decodeAndPlaySample = { sampleData, sampleLength in
-                guard let sampleData, sampleLength > 0 else { return }
-                MoonlightStreamSession.current?.audioDecode(
-                    data: sampleData, length: sampleLength)
+                // NULL/0 is common-c asking for packet-loss concealment
+                // (moonlight-ios feeds it to opus); swallowing it left
+                // a gap and desynced the decoder state.
+                if let sampleData, sampleLength > 0 {
+                    MoonlightStreamSession.current?.audioDecode(
+                        data: sampleData, length: sampleLength)
+                } else {
+                    MoonlightStreamSession.current?.audioDecodePLC()
+                }
             }
             // CAPABILITY_SUPPORTS_ARBITRARY_AUDIO_DURATION (moonlight-ios);
             // direct submit delivered audio on the network thread.
@@ -473,6 +487,7 @@ public final class MoonlightStreamSession: @unchecked Sendable {
         parameterSets = [:]
         attachedSuperlayer = nil
         loggedLayerNotAttached = false
+        idrRequestOutstanding = false
         DispatchQueue.main.async { [weak self] in self?.displayLayer.isHidden = true }
         StreamingLog.record("video setup format=\(videoFormat) \(width)x\(height)@\(redrawRate)")
         // VIDEO_FORMAT_MASK_H264 0xF / MASK_H265 0xF00.
@@ -488,6 +503,14 @@ public final class MoonlightStreamSession: @unchecked Sendable {
             let target = DisplayLinkTarget()
             target.handler = { [weak self] in self?.pollVideoFrames() }
             let link = CADisplayLink(target: target, selector: #selector(DisplayLinkTarget.tick))
+            // Poll at the stream rate (moonlight-ios
+            // preferredFrameRateRange), not the display's fastest.
+            let fps = Float(min(max(self.configuration.frameRate, 30), 120))
+            link.preferredFrameRateRange = CAFrameRateRange(
+                minimum: fps, maximum: fps, preferred: fps)
+            // duration is the frame interval at the display maximum.
+            self.displayRefreshRate = link.duration > 0
+                ? max(1, Int((1 / link.duration).rounded())) : 60
             link.add(to: .main, forMode: .common)
             self.displayLinkTarget = target
             self.displayLink = link
@@ -516,8 +539,13 @@ public final class MoonlightStreamSession: @unchecked Sendable {
             handle = nil
             decodeUnit = nil
             // Moonlight frame pacing: keep one pending frame to smooth
-            // network jitter at the cost of a frame of latency.
-            if configuration.framePacing, LiGetPendingVideoFrames() == 1 { break }
+            // network jitter at the cost of a frame of latency, only
+            // when the display refresh can actually present at the
+            // stream rate (>= 0.9x fps); below that retaining a frame
+            // just adds latency the display cannot repay.
+            if configuration.framePacing,
+               Double(displayRefreshRate) >= 0.9 * Double(configuration.frameRate),
+               LiGetPendingVideoFrames() == 1 { break }
         }
     }
 
@@ -525,6 +553,15 @@ public final class MoonlightStreamSession: @unchecked Sendable {
         formatDescription = nil
         parameterSets = [:]
         DispatchQueue.main.async { [weak self] in self?.displayLayer.flush() }
+    }
+
+    /// Ask the host for an IDR once per hold episode. Further held
+    /// frames return DR_OK (dropped) until one submits, instead of
+    /// DR_NEED_IDR per frame flooding the control stream.
+    private func needIDR() -> Int32 {
+        if idrRequestOutstanding { return 0 }
+        idrRequestOutstanding = true
+        return -1
     }
 
     /// One Annex B decode unit -> one CMSampleBuffer on the display layer.
@@ -542,14 +579,14 @@ public final class MoonlightStreamSession: @unchecked Sendable {
                 loggedLayerNotAttached = true
                 StreamingLog.record("video frame held: display layer not in hierarchy, need IDR")
             }
-            return -1
+            return needIDR()
         }
         if let attachedSuperlayer, attachedSuperlayer !== superlayer {
             StreamingLog.record("display layer re-parented, flushing for IDR")
             displayLayer.flush()
             self.attachedSuperlayer = superlayer
             formatDescription = nil
-            return -1
+            return needIDR()
         }
         attachedSuperlayer = superlayer
         let unit = decodeUnit.pointee
@@ -580,7 +617,7 @@ public final class MoonlightStreamSession: @unchecked Sendable {
         // while frames kept submitting. Moonlight on the same host
         // showed the picture because it concatenates first.
         let sampleData = Self.lengthPrefixedAnnexB(picData)
-        guard !picData.isEmpty, !sampleData.isEmpty else { return -1 }
+        guard !picData.isEmpty, !sampleData.isEmpty else { return needIDR() }
 
         if formatDescription == nil || unit.frameType == 0x01 {   // FRAME_TYPE_IDR
             if let rebuilt = makeFormatDescription() {
@@ -597,16 +634,16 @@ public final class MoonlightStreamSession: @unchecked Sendable {
                 }
             } else if formatDescription == nil {
                 StreamingLog.record("video format description unavailable, need IDR")
-                return -1
+                return needIDR()
             }
         }
-        guard let formatDescription else { return -1 }
+        guard let formatDescription else { return needIDR() }
         if displayLayer.status == .failed {
             StreamingLog.record("display layer failed (\(String(describing: displayLayer.error))), flushing for IDR")
             // Synchronous, before returning DR_NEED_IDR, so the requested
             // IDR cannot be enqueued and then wiped by a late flush.
             displayLayer.flush()
-            return -1
+            return needIDR()
         }
 
         var blockBuffer: CMBlockBuffer?
@@ -620,7 +657,7 @@ public final class MoonlightStreamSession: @unchecked Sendable {
                     with: base, blockBuffer: blockBuffer!, offsetIntoDestination: 0,
                     dataLength: sampleData.count) == noErr ? noErr : -1
         }
-        guard blockStatus == noErr, let blockBuffer else { return -1 }
+        guard blockStatus == noErr, let blockBuffer else { return needIDR() }
 
         // PTS from the decode unit, rebased to the first submitted
         // frame. presentationTimeUs derives from the host RTP timestamp,
@@ -646,7 +683,7 @@ public final class MoonlightStreamSession: @unchecked Sendable {
             sampleTimingEntryCount: 1, sampleTimingArray: &timing,
             sampleSizeEntryCount: 0, sampleSizeArray: nil,
             sampleBufferOut: &sampleBuffer)
-        guard sampleStatus == noErr, let sampleBuffer else { return -1 }
+        guard sampleStatus == noErr, let sampleBuffer else { return needIDR() }
         // Live stream: present on enqueue, do not let the layer schedule
         // against a timeline nobody here controls. This is the one
         // deliberate deviation from moonlight-ios, whose layer is in
@@ -660,6 +697,8 @@ public final class MoonlightStreamSession: @unchecked Sendable {
         }
         displayLayer.enqueue(sampleBuffer)
         displayLayer.isHidden = false
+        idrRequestOutstanding = false
+        loggedLayerNotAttached = false
         submittedFrames += 1
         submittedBytes += sampleData.count
         if submittedFrames == 1 || submittedFrames % 300 == 0 {
@@ -704,6 +743,9 @@ public final class MoonlightStreamSession: @unchecked Sendable {
         let config = opusConfig.pointee
         audioFramesDecoded = 0
         audioDecodeFailures = 0
+        audioBuffersInFlight = 0
+        audioDroppedBackpressure = 0
+        audioPlcFrames = 0
         opusChannels = config.channelCount
         opusSamplesPerFrame = config.samplesPerFrame
         var mapping = config.mapping
@@ -718,7 +760,8 @@ public final class MoonlightStreamSession: @unchecked Sendable {
         guard opusDecoder != nil, error == 0 else { return -1 }
 
         #if os(iOS)
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
+        try? AVAudioSession.sharedInstance().setCategory(
+            .playback, mode: .default, options: [.mixWithOthers])
         try? AVAudioSession.sharedInstance().setActive(true)
         #endif
         let engine = AVAudioEngine()
@@ -746,7 +789,7 @@ public final class MoonlightStreamSession: @unchecked Sendable {
     }
 
     private func audioStop() {
-        StreamingLog.record("audio stop frames=\(audioFramesDecoded) failures=\(audioDecodeFailures)")
+        StreamingLog.record("audio stop frames=\(audioFramesDecoded) failures=\(audioDecodeFailures) droppedBackpressure=\(audioDroppedBackpressure) plc=\(audioPlcFrames) inFlight=\(audioBuffersInFlight)")
         audioPlayer?.stop()
         audioEngine?.stop()
     }
@@ -759,7 +802,40 @@ public final class MoonlightStreamSession: @unchecked Sendable {
         audioEngine = nil
     }
 
+    /// Packet-loss concealment: common-c calls decodeAndPlaySample
+    /// with NULL/0 for a lost packet; opus synthesises one frame.
+    private func audioDecodePLC() {
+        audioPlcFrames += 1
+        if audioPlcFrames == 1 || audioPlcFrames % 500 == 0 {
+            StreamingLog.record("audio plc frame \(audioPlcFrames)")
+        }
+        decodeAndSchedule(data: nil, length: 0)
+    }
+
     private func audioDecode(data: UnsafeMutablePointer<Int8>, length: Int32) {
+        // Backpressure (moonlight-ios): if common-c already holds
+        // >30 ms of pending audio, or too many buffers are scheduled
+        // ahead of playback, drop this frame whole instead of letting
+        // latency and the queue grow without bound (audio queue
+        // overflow in device logs).
+        let pendingMs = LiGetPendingAudioDuration()
+        let inFlight = lock.withLock { audioBuffersInFlight }
+        if pendingMs > 30 || inFlight >= 16 {
+            audioDroppedBackpressure += 1
+            if audioDroppedBackpressure == 1
+                || audioDroppedBackpressure % 500 == 0 {
+                StreamingLog.record(
+                    "audio dropped backpressure count=\(audioDroppedBackpressure) "
+                    + "pendingMs=\(pendingMs) inFlight=\(inFlight)")
+            }
+            return
+        }
+        decodeAndSchedule(
+            data: UnsafeRawPointer(data).assumingMemoryBound(to: UInt8.self),
+            length: length)
+    }
+
+    private func decodeAndSchedule(data: UnsafePointer<UInt8>?, length: Int32) {
         guard let opusDecoder, let audioPlayer else { return }
         let format = audioPlayer.outputFormat(forBus: 0)
         guard format.channelCount > 0 else { return }
@@ -768,8 +844,7 @@ public final class MoonlightStreamSession: @unchecked Sendable {
                                             frameCapacity: frameCapacity),
               let channelData = buffer.int16ChannelData else { return }
         let decoded = opus_multistream_decode(
-            opusDecoder, UnsafeRawPointer(data).assumingMemoryBound(to: UInt8.self),
-            length, channelData[0], opusSamplesPerFrame, 0)
+            opusDecoder, data, length, channelData[0], opusSamplesPerFrame, 0)
         guard decoded > 0 else {
             audioDecodeFailures += 1
             if audioDecodeFailures == 1 || audioDecodeFailures % 500 == 0 {
@@ -778,7 +853,13 @@ public final class MoonlightStreamSession: @unchecked Sendable {
             return
         }
         buffer.frameLength = AVAudioFrameCount(decoded)
-        audioPlayer.scheduleBuffer(buffer, completionHandler: nil)
+        lock.withLock { audioBuffersInFlight += 1 }
+        audioPlayer.scheduleBuffer(buffer) { [weak self] in
+            guard let self else { return }
+            self.lock.withLock {
+                self.audioBuffersInFlight = max(0, self.audioBuffersInFlight - 1)
+            }
+        }
         audioFramesDecoded += 1
         if audioFramesDecoded == 1 || audioFramesDecoded % 500 == 0 {
             StreamingLog.record("audio frame \(audioFramesDecoded) decoded=\(decoded) channels=\(opusChannels) bytes=\(length) failures=\(audioDecodeFailures)")
@@ -893,7 +974,7 @@ private func opus_multistream_decoder_create(
 
 @_silgen_name("opus_multistream_decode")
 private func opus_multistream_decode(
-    _ decoder: OpaquePointer, _ data: UnsafePointer<UInt8>, _ length: Int32,
+    _ decoder: OpaquePointer, _ data: UnsafePointer<UInt8>?, _ length: Int32,
     _ pcm: UnsafeMutablePointer<Int16>, _ frameSize: Int32,
     _ decodeFec: Int32) -> Int32
 
