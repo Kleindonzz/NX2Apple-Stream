@@ -242,6 +242,8 @@ package struct AppleTVBuildView: View {
     private var signStepState: StepState {
         switch phase {
         case .needsSigning: return .failed
+        case .failure(let code) where code.hasPrefix("sign-failed"): return .failed
+        case .failure(let code) where code.hasPrefix("install-failed"): return .done
         case .installing, .success: return .done
         default: return .pending
         }
@@ -250,6 +252,7 @@ package struct AppleTVBuildView: View {
     private var installStepState: StepState {
         switch phase {
         case .installing: return .current
+        case .failure(let code) where code.hasPrefix("install-failed"): return .failed
         case .success: return .done
         default: return .pending
         }
@@ -327,14 +330,17 @@ package struct AppleTVBuildView: View {
 
     private func failureTitle(_ code: String) -> String {
         if code.hasPrefix("build-failed") { return loc.t("stream.appleTVStatus.build-failed") }
+        if code.hasPrefix("sign-failed") || code.hasPrefix("install-failed") {
+            return loc.t("stream.appleTVSigningMissing")
+        }
         return statusText(code)
     }
 
     /// The compiler tail the store appends after `build-failed: `, shown as selectable detail
     /// under the plain-language failure line.
     private func failureDetail(_ code: String) -> String? {
-        guard code.hasPrefix("build-failed:") else { return nil }
-        let detail = String(code.dropFirst("build-failed:".count))
+        guard let colon = code.firstIndex(of: ":") else { return nil }
+        let detail = String(code[code.index(after: colon)...])
             .trimmingCharacters(in: .whitespacesAndNewlines)
         return detail.isEmpty ? nil : detail
     }

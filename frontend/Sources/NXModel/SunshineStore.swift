@@ -84,6 +84,7 @@ import NXCore
     /// so refresh does not re-register on every card appearance. Cleared when Sunshine stops,
     /// so a restart registers again.
     private var registeredKey: String?
+    private var pairedListTakeoverTried = false
 
     package init(host: SunshineHosting = SystemSunshineHost(),
                  credentials: SunshineCredentialStoring = KeychainSunshineCredentials(),
@@ -158,20 +159,43 @@ import NXCore
             pairedClientsUnavailable = false
             return
         }
-        guard let saved = storedCredentials(for: path) else {
-            pairedClientsUnavailable = true
-            return
-        }
+        let candidates = credentialCandidates(for: path)
         Task {
-            if let data = await Self.apiRequest(path: "/api/clients/list", method: "GET",
-                                                body: nil, credentials: saved) {
-                pairedClients = SunshinePairedClient.list(from: data)
+            // The running copy may have been started by another launcher copy
+            // (translocated /private/var path in the screenshot) or by hand, so
+            // the slot isBundled picks is not always the account Sunshine
+            // actually holds: try managed and external credentials both
+            // before calling the list unavailable (OpenXMB/Solinear keep the
+            // host account with the host, not with one launcher copy).
+            var found: (SunshineCredentials, Data)?
+            for saved in candidates {
+                if let data = await Self.apiRequest(path: "/api/clients/list", method: "GET",
+                                                    body: nil, credentials: saved) {
+                    found = (saved, data); break
+                }
+            }
+            if found == nil, host.isBundled(path: path), !pairedListTakeoverTried {
+                // No stored account matches the bundled host (never paired
+                // through the card, or its state was reset): take it over
+                // once, as pairing does, then read the list with the fresh
+                // managed credentials instead of showing unavailable forever.
+                pairedListTakeoverTried = true
+                if let generated = await Self.takeOverBundled(path: path, host: host,
+                                                              credentials: credentials),
+                   let data = await Self.apiRequest(path: "/api/clients/list", method: "GET",
+                                                    body: nil, credentials: generated) {
+                    found = (generated, data)
+                }
+            }
+            if let found {
+                pairedClients = SunshinePairedClient.list(from: found.1)
                 pairedClientsUnavailable = false
                 permissions = permissions.withLocalNetwork(.granted)
             } else {
                 pairedClientsUnavailable = true
             }
         }
+        guard let saved = candidates.first else { return }
         let key = path + "|" + saved.username + "|" + launcherPath
         guard registeredKey != key else { return }
         registeredKey = key
@@ -196,6 +220,19 @@ import NXCore
             return SunshineCredentials(username: user, password: password, managed: false)
         }
         return credentials.load(managed: false)
+    }
+
+    /// Every account that could match the running Sunshine, preferred slot first.
+    private func credentialCandidates(for path: String) -> [SunshineCredentials] {
+        var out: [SunshineCredentials] = []
+        if let preferred = storedCredentials(for: path) { out.append(preferred) }
+        for managed in [true, false] {
+            if let saved = credentials.load(managed: managed),
+               !out.contains(where: { $0.username == saved.username && $0.password == saved.password }) {
+                out.append(saved)
+            }
+        }
+        return out
     }
 
     package func start() {
@@ -514,26 +551,137 @@ import NXCore
     }
 
     private nonisolated static func performAppleTVBuildInstall(target: ClientTarget, deviceID: String?) -> String {
-        // The selected device must still be paired and of the target's platform; a stale pick
-        // reports no-device instead of installing somewhere else.
         let platform = target == .tvos ? "tvOS" : "iOS"
         guard let deviceID,
               DeviceTools.pairedDevices().contains(where: { $0.id == deviceID && $0.platform == platform }) else {
             return "no-device"
         }
-        // The tvOS app source ships in the launcher bundle next to the iOS shell package.
         let resources = Bundle.main.resourcePath ?? ""
         let source = resources + "/frontend-ios"
         guard FileManager.default.fileExists(atPath: source + "/Package.swift") else {
             return "no-source"
         }
-        let build = runTool("/usr/bin/xcrun", ["swift", "build", "--package-path", source,
-                                               "--triple", target == .tvos ? "arm64-apple-tvos26.0" : "arm64-apple-ios26.0",
-                                               "--target", "ShellUI"])
-        if build.localizedCaseInsensitiveContains("error:") {
-            return "build-failed: " + String(build.suffix(300))
+        // Signing team: the one picked for iOS installs, else the first team
+        // Xcode/the keychain knows (DeviceTools.teams, as the install card).
+        let picked = UserDefaults.standard.string(forKey: "signingTeam") ?? ""
+        let team = picked.range(of: "^[A-Z0-9]{10}$", options: .regularExpression) != nil
+            ? picked : (DeviceTools.teams().first?.id ?? "")
+        guard !team.isEmpty else { return "sign-failed: no Xcode signing team on this Mac" }
+        guard let xcodegen = ["/opt/homebrew/bin/xcodegen", "/usr/local/bin/xcodegen",
+                              resources + "/xcodegen"].first(where: {
+            FileManager.default.isExecutableFile(atPath: $0)
+        }) else { return "sign-failed: xcodegen not found" }
+
+        // Work on a copy: the bundle copy is read-only/translocated, and the
+        // Moonlight deps fetch + SwiftPM build write into the package.
+        let fm = FileManager.default
+        let work = NSHomeDirectory() + "/Library/Application Support/NX2Apple/ClientBuild"
+        let pkg = work + "/frontend-ios"
+        try? fm.createDirectory(atPath: work, withIntermediateDirectories: true)
+        _ = runTool("/usr/bin/rsync", ["-a", "--delete", "--exclude", ".build",
+                                       source + "/", pkg + "/"])
+        guard fm.fileExists(atPath: pkg + "/Package.swift") else {
+            return "build-failed: could not copy frontend-ios"
         }
-        return "built-needs-signing"
+        let deps = runTool("/usr/bin/python3", [pkg + "/tools/fetch_moonlight_deps.py"])
+        if deps.localizedCaseInsensitiveContains("error") && !fm.fileExists(
+            atPath: pkg + "/Vendor/OpenSSL/libcrypto.xcframework") {
+            return "build-failed: " + String(deps.suffix(300))
+        }
+        // Minimal app project around the shell package (the DmShellTV target
+        // of Shell/project-shell.yml, without the iOS game frameworks: no
+        // game is built and no game data is transferred).
+        let isTV = target == .tvos
+        let appName = isTV ? "DmShellTV" : "DmShell"
+        let yml = """
+        name: \(appName)
+        options:
+          deploymentTarget:
+            \(isTV ? "tvOS" : "iOS"): "26.0"
+        packages:
+          ShellUI:
+            path: \(pkg)
+        targets:
+          \(appName):
+            type: application
+            platform: \(isTV ? "tvOS" : "iOS")
+            sources:
+              - path: \(pkg)/Shell/\(isTV ? "AppTV" : "App")
+            dependencies:
+              - package: ShellUI
+                product: ShellUI
+              - package: ShellUI
+                product: MoonlightCore
+            info:
+              path: Info.plist
+              properties:
+                CFBundleDisplayName: NX2Apple
+                NSLocalNetworkUsageDescription: "Finds the Mac running NX2Apple streaming on this Wi-Fi."
+                NSBonjourServices: [_nvstream._tcp]
+                UIUserInterfaceStyle: Dark
+            settings:
+              PRODUCT_BUNDLE_IDENTIFIER: org.nxnative.shell\(isTV ? ".tv" : "")
+              PRODUCT_NAME: \(appName)
+              MARKETING_VERSION: "1.0"
+              CURRENT_PROJECT_VERSION: "1.0"
+              DEVELOPMENT_TEAM: \(team)
+              CODE_SIGN_STYLE: Automatic
+              TARGETED_DEVICE_FAMILY: "\(isTV ? "3" : "1,2")"
+              SWIFT_VERSION: "5.0"
+        schemes:
+          \(appName):
+            build:
+              targets:
+                \(appName): all
+            run:
+              config: Release
+        """
+        do { try yml.write(toFile: work + "/project.yml", atomically: true, encoding: .utf8) }
+        catch { return "build-failed: could not write project.yml" }
+        let gen = runTool(xcodegen, ["generate", "--spec", work + "/project.yml",
+                                     "--project", work])
+        guard fm.fileExists(atPath: work + "/\(appName).xcodeproj/project.pbxproj") else {
+            return "build-failed: " + String(gen.suffix(300))
+        }
+        // Sign with the Xcode team and let Xcode provision the device, the
+        // same flags the iOS shell install uses (ShellInstall.buildCommand).
+        func build(bundleID: String) -> String {
+            runTool("/usr/bin/xcrun", ["xcodebuild", "-project", work + "/\(appName).xcodeproj",
+                                       "-scheme", appName, "-configuration", "Release",
+                                       "-destination", "id=\(deviceID)",
+                                       "-derivedDataPath", work + "/dd",
+                                       "-allowProvisioningUpdates",
+                                       "-allowProvisioningDeviceRegistration",
+                                       "DEVELOPMENT_TEAM=\(team)",
+                                       "PRODUCT_BUNDLE_IDENTIFIER=\(bundleID)", "build"])
+        }
+        var bundleID = "org.nxnative.shell" + (isTV ? ".tv" : "")
+        var output = build(bundleID: bundleID)
+        if output.localizedCaseInsensitiveContains("error:") {
+            // Identifier registered to another team: retry under this team's
+            // variant, as the iOS install does.
+            let variant = "org.nxnative.shell.\(team.lowercased())" + (isTV ? ".tv" : "")
+            let retry = build(bundleID: variant)
+            if !retry.localizedCaseInsensitiveContains("error:") {
+                bundleID = variant; output = retry
+            }
+        }
+        if output.localizedCaseInsensitiveContains("error:") {
+            let tail = output.split(separator: "\n").filter {
+                $0.localizedCaseInsensitiveContains("error:")
+            }.suffix(3).joined(separator: "\n")
+            return "sign-failed: " + String(tail.suffix(300))
+        }
+        let app = work + "/dd/Build/Products/Release-\(isTV ? "appletvos" : "iphoneos")/\(appName).app"
+        guard fm.fileExists(atPath: app) else {
+            return "sign-failed: signed app not found at \(app)"
+        }
+        let install = runTool("/usr/bin/xcrun", ShellInstall.installCommand(
+            xcrun: "xcrun", device: deviceID, app: app).dropFirst().map { $0 })
+        if install.localizedCaseInsensitiveContains("error") {
+            return "install-failed: " + String(install.suffix(300))
+        }
+        return "installed"
     }
 
     private nonisolated static func runTool(_ tool: String, _ arguments: [String]) -> String {

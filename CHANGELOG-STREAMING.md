@@ -3,6 +3,7 @@
 NX2Apple-Stream 新增串流功能的每次修复、变更都记录在这里，最新在上。上游功能更新见 CHANGELOG.md。
 
 ## 2026-12-31
+- tvOS 构建页接通签名打包安装：用 iOS 安装选定的 Xcode 团队（无则取 Xcode/钥匙串首个团队）生成 DmShellTV 工程（不构建游戏、不传数据），xcodebuild -allowProvisioningUpdates 签名（标识被他队占用时换团队变体重试，同 iOS 安装），devicectl 安装到选中的 Apple TV；失败按 sign-failed/install-failed 显示真实尾行。已配对列表读不到修复：托管/外部双凭据槽位都试（运行副本路径与槽位对不上时不再直接报不可用），都失败且为内置副本时接管一次托管凭据再读。参照 OpenXMB/Solinear 主机账号随主机。未 Apple 编译、未真机验证，待 dev 本地重编后确认。
 - Sunshine 权限不再显示未知：按 Sunshine 自身日志（最新启动段）+ API 可达性真实检测屏幕录制/本地网络/系统音频，逐项显示已允许/未允许/未知并提供打开系统设置（参照 OpenXMB/Solinear 主机控制，GPL-3.0）。
 
 - 修复停止 Sunshine 再打开重复弹录屏权限弹窗（真机反馈）：内置 Sunshine.app 嵌在启动台包内启动时，macOS TCC 把录屏请求记在外层启动台名下（弹窗写 NX2Apple-DEV.app 而非 Sunshine），启动台 ad-hoc 签名每版身份都变，授权留不住，停开一次弹一次。参照 Solinear/OpenXMB 把 Sunshine 当独立 app 的做法：首次启动把内置 Sunshine 复制到 ~/Library/Application Support/NX2Apple/Sunshine.app（版本变化时刷新，复制失败回退包内启动），从稳定位置启动，权限记 Sunshine 官方签名、只弹一次，启动台重编不失效；--creds 同步用同一副本。补 SunshineHostTests 回归。未 Apple 编译、未真机验证，待 dev 本地重编后停开复测。
