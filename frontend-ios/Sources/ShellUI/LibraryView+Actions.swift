@@ -515,6 +515,10 @@ extension LibraryView {
         if case .controller = source { gate.controller(action) }
         // Every controller button belongs to the button test while it is open: it closes on B held, touch or Escape.
         if buttonTestOpen, case .controller = source { return }
+        // The streaming page (and the runtime log sheet) own the controller and the keyboard while they are up:
+        // the pad is polled there and sent to the Mac, so the library underneath must not also move its focus,
+        // select games or take A/B. The gate above still records the button for the system-echo window.
+        if streamingOpen || runtimeLogOpen { return }
         let wasTouchMode = touchMode
         if device != source { device = source }
         if touchMode { touchMode = false }
@@ -640,6 +644,7 @@ extension LibraryView {
     }
     /// The dialog or panel on top, in the order of `FocusLayer`.
     var topLayer: FocusLayer? {
+        if streamingOpen { return .streaming }
         if activeCoverCrop != nil { return .coverCrop }
         if buttonTestOpen { return .buttonTest }
         if padMapping != nil { return .padMapping }

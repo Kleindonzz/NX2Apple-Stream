@@ -126,6 +126,9 @@ final class FocusLayerTests: XCTestCase {
         XCTAssertTrue(FocusLayer.isLive("map.close", under: .padMapping))
         XCTAssertTrue(FocusLayer.isLive("lib.play", under: nil))
         XCTAssertTrue(FocusLayer.isLive("lib.tile.x", under: nil))
+        // The streaming page owns the pad while it is up: the library underneath is not reached.
+        XCTAssertFalse(FocusLayer.isLive("lib.tile.x", under: .streaming))
+        XCTAssertFalse(FocusLayer.isLive("lib.streaming", under: .streaming))
         for layer in FocusLayer.allCases {
             XCTAssertFalse(FocusLayer.isLive(layer.prefix + "close", under: nil), "\(layer) closed is not reached")
         }

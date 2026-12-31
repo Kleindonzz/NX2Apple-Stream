@@ -376,7 +376,7 @@ public struct LibraryView: View {
             inputSeen = log.last
         }
         .onAnyTouch { gate.touch() }
-        .modifier(ShellKeyboardNavigation(active: !menuPresented && activeCoverCrop == nil && notice == nil) { handle($0, from: .keyboard) })
+        .modifier(ShellKeyboardNavigation(active: !menuPresented && !streamingOpen && !runtimeLogOpen && activeCoverCrop == nil && notice == nil) { handle($0, from: .keyboard) })
         .onAppear {
             focusRefresh &+= 1
             onModalPresentedChange?(libraryModalPresented)
@@ -768,7 +768,8 @@ public struct LibraryView: View {
 
     var activeTargets: [FocusTarget] {
         let prefix: String
-        if activeCoverCrop != nil { prefix = "crp." }
+        if streamingOpen { prefix = "str." }
+        else if activeCoverCrop != nil { prefix = "crp." }
         else if buttonTestOpen { prefix = "test." }
         else if padMapping != nil { prefix = "map." }
         else if keyMapping != nil { prefix = "kmap." }
