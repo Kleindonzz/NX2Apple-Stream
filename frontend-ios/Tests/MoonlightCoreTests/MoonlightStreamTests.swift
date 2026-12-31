@@ -118,9 +118,14 @@ final class MoonlightStreamTests: XCTestCase {
         XCTAssertEqual(StreamingControllerKeyboard.heldKeys(state), [0x0D, 0x27])
         state.buttonFlags = StreamingControllerState.Button.b
         state.leftStickY = 20000
-        XCTAssertEqual(StreamingControllerKeyboard.heldKeys(state), [0x1B, 0x26])
+        XCTAssertEqual(StreamingControllerKeyboard.heldKeys(state), [0x08, 0x26])
         state.leftStickY = 1000
-        XCTAssertEqual(StreamingControllerKeyboard.heldKeys(state), [0x1B])
+        XCTAssertEqual(StreamingControllerKeyboard.heldKeys(state), [0x08])
+        // X/Y map to nothing: Space/Tab would act on the macOS system,
+        // not the launcher library.
+        state.buttonFlags = StreamingControllerState.Button.x
+            | StreamingControllerState.Button.y
+        XCTAssertTrue(StreamingControllerKeyboard.heldKeys(state).isEmpty)
     }
 
     func testControllerLogSummaryAndButtonNames() {

@@ -63,7 +63,13 @@ public struct StreamingControllerState: Equatable, Sendable {
 /// Keyboard input does work on macOS Sunshine (CoreGraphics), so the
 /// session also maps pad state to Win32 virtual keys the launcher
 /// navigates with. The real controller event is still sent for hosts
-/// that do have a virtual pad.
+/// that do have a virtual pad. Only keys the launcher library itself
+/// consumes are mapped: Escape is macOS's own exit-full-screen key and
+/// the system takes it before the launcher sees it (device report: B
+/// dropped the Mac out of full screen instead of going back in the
+/// library), and Space/Tab act on whatever the system has focused, so
+/// B/Back send Backspace (no system action, the library treats it as
+/// back) and X/Y send nothing.
 public enum StreamingControllerKeyboard {
     /// Win32 VK codes currently held for this pad state.
     public static func heldKeys(_ state: StreamingControllerState) -> Set<Int16> {
@@ -75,9 +81,7 @@ public enum StreamingControllerKeyboard {
         if flags & StreamingControllerState.Button.right != 0 || state.leftStickX > stick { keys.insert(0x27) }
         if flags & StreamingControllerState.Button.down != 0 || state.leftStickY < -stick { keys.insert(0x28) }
         if flags & StreamingControllerState.Button.a != 0 || flags & StreamingControllerState.Button.start != 0 { keys.insert(0x0D) }
-        if flags & StreamingControllerState.Button.b != 0 || flags & StreamingControllerState.Button.back != 0 { keys.insert(0x1B) }
-        if flags & StreamingControllerState.Button.x != 0 { keys.insert(0x20) }
-        if flags & StreamingControllerState.Button.y != 0 { keys.insert(0x09) }
+        if flags & StreamingControllerState.Button.b != 0 || flags & StreamingControllerState.Button.back != 0 { keys.insert(0x08) }
         return keys
     }
 }
