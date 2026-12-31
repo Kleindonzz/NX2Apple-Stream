@@ -141,13 +141,19 @@ package enum RuntimeLog {
         }
     }
 
+    /// The handler that was installed before ours. Kept in a static, not
+    /// captured: the uncaught-exception handler is a C function pointer,
+    /// and a closure capturing context cannot form one (that error only
+    /// surfaces at codegen, -parse/-typecheck pass).
+    nonisolated(unsafe) private static var previousExceptionHandler: NSUncaughtExceptionHandler?
+
     private static func installExceptionHandler() {
-        let previous = NSGetUncaughtExceptionHandler()
+        previousExceptionHandler = NSGetUncaughtExceptionHandler()
         NSSetUncaughtExceptionHandler { exception in
             RuntimeLog.record("uncaught exception: \(exception.name.rawValue) "
                 + "\(exception.reason ?? "")\n"
                 + exception.callStackSymbols.joined(separator: "\n"))
-            previous?(exception)
+            RuntimeLog.previousExceptionHandler?(exception)
         }
     }
 
