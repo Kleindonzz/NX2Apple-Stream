@@ -105,8 +105,6 @@ import NXCore
         startSessionPolling()
     }
 
-    /// Reads the install, the process and the address again. The card calls it when it appears, and the
-    /// actions call it after they run, because Sunshine takes a moment to come up or go away.
     package func recordLog(_ message: String) {
         let stamp = DateFormatter.localizedString(from: Date(), dateStyle: .none, timeStyle: .medium)
         logEvents.append("[\(stamp)] \(message)")
@@ -130,7 +128,6 @@ import NXCore
         runtimeLog = parts.joined(separator: "\n")
     }
 
-    /// Re-reads Sunshine's log tail into the runtime log the card shows.
     package func refreshRuntimeLog() {
         Task {
             let tail = await Task.detached { Self.sunshineLogTail() }.value
@@ -145,10 +142,6 @@ import NXCore
             let found = await Task.detached {
                 (host.locate(), host.isRunning(), host.lanAddress(), host.runningPath())
             }.value
-            // The running copy is the one that counts: an external Sunshine already running
-            // must not be reported (or paired with) as the bundled copy just because a bundled
-            // copy exists. They share a bundle identifier, so starting one while the other
-            // runs only activates the running one.
             let path = found.1 ? (found.3 ?? found.0) : found.0
             apply(path: path, running: found.1, address: found.2)
             permissions = await Task.detached {
@@ -161,12 +154,6 @@ import NXCore
         }
     }
 
-    /// Registers the "NX2Apple" app entry whenever Sunshine is found running with stored
-    /// credentials of the matching kind. Registration used to run only from start() and after
-    /// pairing in the card, so a Sunshine that was already running (started by hand, or paired
-    /// through its web page) never got the entry and the client saw only Desktop/Steam.
-    /// Tail of Sunshine's log (bundled copy's isolated HOME first, then the
-    /// external install's), the source for real permission detection.
     private nonisolated static func sunshineLogTail() -> String {
         let home = NSHomeDirectory()
         let candidates = [
@@ -200,9 +187,6 @@ import NXCore
             pairedListRefreshInFlight = true
             Task {
                 defer { pairedListRefreshInFlight = false }
-                // The running copy may have been started by another launcher copy
-                // (translocated /private/var path in the screenshot) or by hand, so
-                // the slot isBundled picks is not always the account Sunshine
                 // actually holds: try managed and external credentials both
                 // before calling the list unavailable (OpenXMB/Solinear keep the
                 // host account with the host, not with one launcher copy).
@@ -791,10 +775,7 @@ import NXCore
         openURL(Self.downloadURL)
     }
 
-    /// Watches for a client session while Sunshine runs: the app command posts StreamingPresent
-    /// only on a fresh launch, so polling loopback /serverinfo catches resume starts too, and
-    /// ensureNotification on every streaming poll re-presents a resume with no start edge; the
-    /// end transition posts endedNotification to leave full screen.
+    /// Watches for a client session while Sunshine runs (see pollSessionOnce).
     private func startSessionPolling() {
         Task { [weak self] in
             while !Task.isCancelled {
@@ -805,15 +786,17 @@ import NXCore
     }
 
     private var missedSessionPolls = 0
+    private var idleBusyPolls = 0
+    private var sawClientConnection = false
+    private var busyIdleEnded = false
     private func endStreamingSession(_ reason: String) {
+        sawClientConnection = false; idleBusyPolls = 0
         guard sessionState == .streaming else { return }
         sessionState = state.isRunning ? .available : .offline
         recordLog("streaming session ended (\(reason)): leaving full screen")
         NotificationCenter.default.post(name: StreamingPresent.endedNotification, object: nil)
     }
     private func pollSessionOnce() async {
-        // Sunshine stopped mid-stream: the session is over even though no
-        // serverinfo transition will ever report it.
         guard state.isRunning else { endStreamingSession("sunshine stopped"); return }
         guard let info = await Self.fetchServerInfo() else {
             missedSessionPolls += 1
@@ -821,16 +804,29 @@ import NXCore
             return
         }
         missedSessionPolls = 0
-        if info.isStreaming {
-            guard sessionState != .streaming else { NotificationCenter.default.post(name: StreamingPresent.ensureNotification, object: nil); return }
-            sessionState = .streaming
-            recordLog("streaming session started (state=\(info.state ?? "nil") currentgame=\(info.currentGame ?? "nil")): presenting launcher full screen")
-            NotificationCenter.default.post(name: StreamingPresent.notification, object: nil)
-        } else { endStreamingSession("serverinfo free") }
+        guard info.isStreaming else { busyIdleEnded = false; endStreamingSession("serverinfo free"); return }
+        // BUSY outlives a disconnect that does not quit the app session
+        // (resume state, /cancel off or failed): serverinfo never goes
+        // free, ended never fired, and ensure kept dragging the launcher
+        // back full screen / to the front. The RTSP connection is the
+        // live-client signal; only trust its absence after seeing it once
+        // this session, so a custom Sunshine port cannot end a real stream.
+        let connected = await Task.detached {
+            SunshineServerInfo.hasEstablishedClient(lsofOutput: Self.runTool("/usr/sbin/lsof", ["-nP", "-iTCP:48010", "-sTCP:ESTABLISHED"]))
+        }.value
+        if connected { sawClientConnection = true; idleBusyPolls = 0; busyIdleEnded = false }
+        else if sawClientConnection, sessionState == .streaming {
+            idleBusyPolls += 1
+            if idleBusyPolls >= 3 { busyIdleEnded = true; endStreamingSession("client disconnected, sunshine busy (resume)"); return }
+        }
+        if busyIdleEnded { return }   // BUSY resume residue: no re-present until a client reconnects
+        guard sessionState != .streaming else { NotificationCenter.default.post(name: StreamingPresent.ensureNotification, object: nil); return }
+        sessionState = .streaming
+        recordLog("streaming session started (state=\(info.state ?? "nil") currentgame=\(info.currentGame ?? "nil")): presenting launcher full screen")
+        NotificationCenter.default.post(name: StreamingPresent.notification, object: nil)
     }
 
-    /// GameStream serverinfo over loopback HTTP (the pairing port, no
-    /// credentials): state/currentgame say whether a client is streaming.
+    /// GameStream serverinfo over loopback HTTP (no credentials).
     private static func fetchServerInfo() async -> SunshineServerInfo? {
         guard let url = URL(string: "http://127.0.0.1:47989/serverinfo?uniqueid=nx2apple-launcher")
         else { return nil }

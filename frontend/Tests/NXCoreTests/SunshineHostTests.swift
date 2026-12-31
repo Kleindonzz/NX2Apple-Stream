@@ -185,4 +185,16 @@ final class SunshineHostTests: XCTestCase {
         XCTAssertFalse(SunshineServerInfo(state: "SUNSHINE_SERVER_FREE", currentGame: nil).isStreaming)
         XCTAssertNil(SunshineServerInfo.parse(Data("not xml".utf8)))
     }
+
+    func testEstablishedClientFromLsof() {
+        // BUSY alone is the resume residue after a disconnect; an established
+        // RTSP connection to a LAN client is the live-stream signal.
+        XCTAssertTrue(SunshineServerInfo.hasEstablishedClient(lsofOutput:
+            "sunshine 123 user 10u IPv4 0x0 0t0 TCP 192.168.10.178:48010->192.168.10.50:51000 (ESTABLISHED)"))
+        XCTAssertFalse(SunshineServerInfo.hasEstablishedClient(lsofOutput:
+            "sunshine 123 user 10u IPv4 0x0 0t0 TCP *:48010 (LISTEN)"))
+        XCTAssertFalse(SunshineServerInfo.hasEstablishedClient(lsofOutput:
+            "sunshine 123 user 10u IPv4 0x0 0t0 TCP 127.0.0.1:48010->127.0.0.1:51000 (ESTABLISHED)"))
+        XCTAssertFalse(SunshineServerInfo.hasEstablishedClient(lsofOutput: ""))
+    }
 }

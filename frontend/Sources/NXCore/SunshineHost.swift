@@ -629,6 +629,16 @@ package struct SunshineServerInfo: Equatable, Sendable {
         if let currentGame, !currentGame.isEmpty, currentGame != "0" { return true }
         return false
     }
+    /// Whether `lsof -nP -iTCP:48010 -sTCP:ESTABLISHED` output shows a
+    /// client on Sunshine's RTSP port. serverinfo alone cannot tell a live
+    /// stream from the BUSY resume state Sunshine keeps after a client
+    /// disconnects without quitting the app session, so the store pairs
+    /// the two: BUSY with the RTSP connection gone is a disconnect.
+    package static func hasEstablishedClient(lsofOutput: String) -> Bool {
+        lsofOutput.split(separator: "\n").contains {
+            $0.contains("ESTABLISHED") && $0.contains("->") && !$0.contains("->127.0.0.1")
+        }
+    }
     package static func parse(_ data: Data) -> SunshineServerInfo? {
         let text = String(decoding: data, as: UTF8.self)
         guard text.contains("<root") || text.contains("<state>") else { return nil }

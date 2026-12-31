@@ -79,7 +79,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // second connection that resumes a session the poll never saw end
         // fires no start edge and runs no app command, so nothing presented
         // the launcher. Ensuring is a no-op once front and full screen, and
-        // attempts are cooled down so a denied activation cannot spam.
+        // attempts are cooled down so a denied activation cannot spam. It
+        // must never fight the person at the Mac, though: a manual full
+        // screen exit or switching to another app suppresses ensure until
+        // the next fresh start edge (force), so the launcher cannot drag
+        // itself back full screen / to the front after a disconnect the
+        // poll has not seen end yet (Sunshine stays BUSY in resume state).
         NotificationCenter.default.addObserver(
             forName: StreamingPresent.ensureNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { Self.presentLauncher(force: false) }
@@ -103,8 +108,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ]
         for (name, transition) in transitions {
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
-                MainActor.assumeIsolated { Self.fullScreenTransition = transition }
+                MainActor.assumeIsolated {
+                    Self.fullScreenTransition = transition
+                    if transition == .exiting {
+                        if Self.leavingForDisconnect { Self.leavingForDisconnect = false }
+                        else { Self.ensureSuppressed = true; Self.pendingPresent = false }
+                    }
+                }
             }
+        }
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { Self.ensureSuppressed = true }
         }
         NotificationCenter.default.addObserver(
             forName: NSWindow.didEnterFullScreenNotification, object: nil, queue: .main) { _ in
@@ -117,7 +132,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             forName: NSWindow.didExitFullScreenNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated {
                 Self.fullScreenTransition = .none
-                if Self.pendingPresent { Self.pendingPresent = false; Self.presentLauncher(force: true) }
+                if Self.pendingPresent {
+                    let force = Self.pendingPresentForce
+                    Self.pendingPresent = false; Self.pendingPresentForce = false
+                    if force || !Self.ensureSuppressed { Self.presentLauncher(force: force) }
+                }
             }
         }
     }
@@ -125,7 +144,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private enum FullScreenTransition { case none, entering, exiting }
     @MainActor private static var fullScreenTransition = FullScreenTransition.none
     @MainActor private static var pendingPresent = false
+    @MainActor private static var pendingPresentForce = false
     @MainActor private static var pendingLeave = false
+    @MainActor private static var ensureSuppressed = false
+    @MainActor private static var leavingForDisconnect = false
     @MainActor private static var lastPresentAttempt = Date.distantPast
 
     @MainActor private static func launcherWindow() -> NSWindow? {
@@ -138,6 +160,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// client. `force` is a fresh start edge; an unforced ensure only
     /// repairs a window that is not presented, at most every five seconds.
     @MainActor private static func presentLauncher(force: Bool) {
+        if force { ensureSuppressed = false }
+        else if ensureSuppressed { return }
         guard let window = launcherWindow() else { return }
         if NSApp.isActive, window.isKeyWindow, window.styleMask.contains(.fullScreen),
            fullScreenTransition != .exiting {
@@ -154,20 +178,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.orderFrontRegardless()
         switch fullScreenTransition {
         case .entering: break   // already heading full screen
-        case .exiting: pendingPresent = true   // replay once the exit lands
+        case .exiting: pendingPresent = true; pendingPresentForce = force   // replay once the exit lands
         case .none:
             if !window.styleMask.contains(.fullScreen) { window.toggleFullScreen(nil) }
         }
     }
 
     @MainActor private static func leaveFullScreen() {
-        pendingPresent = false
+        pendingPresent = false; pendingPresentForce = false
         guard let window = launcherWindow() else { return }
         switch fullScreenTransition {
         case .entering: pendingLeave = true   // replay once the entry lands
         case .exiting: break   // already leaving
         case .none:
-            if window.styleMask.contains(.fullScreen) { window.toggleFullScreen(nil) }
+            if window.styleMask.contains(.fullScreen) {
+                leavingForDisconnect = true
+                window.toggleFullScreen(nil)
+            }
         }
     }
 
