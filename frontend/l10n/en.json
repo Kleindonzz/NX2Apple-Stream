@@ -3642,6 +3642,8 @@
   "stream.appleTVInstallTarget": "Installs on: %@",
   "stream.appleTVInstalled": "Installed on the Apple TV. Open the launcher there to stream this Mac",
   "stream.appleTVInstalling": "Installing on the Apple TV",
+  "stream.appleTVLog": "Build log",
+  "stream.appleTVLogEmpty": "No build log yet. Start a build and every step will appear here",
   "stream.appleTVPage": "tvOS build page",
   "stream.appleTVPageNote": "Builds the tvOS launcher with Moonlight streaming inside and installs it on a paired Apple TV. No game is built and no game data is transferred: games stay on this Mac and the TV streams the library.",
   "stream.appleTVPageTitle": "Build the Apple TV launcher",

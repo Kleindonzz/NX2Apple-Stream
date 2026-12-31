@@ -3643,6 +3643,8 @@
   "stream.appleTVInstallTarget": "将安装到：%@",
   "stream.appleTVInstalled": "已安装到 Apple TV。在电视上打开启动台即可串流这台 Mac",
   "stream.appleTVInstalling": "正在安装到 Apple TV",
+  "stream.appleTVLog": "构建日志",
+  "stream.appleTVLogEmpty": "暂无构建日志。开始构建后每一步都会出现在这里",
   "stream.appleTVPage": "tvOS 构建页",
   "stream.appleTVPageNote": "构建含 Moonlight 串流的 tvOS 启动台并安装到已配对的 Apple TV。不构建游戏、不传输游戏数据：游戏留在 Mac，电视串流游戏库游玩。",
   "stream.appleTVPageTitle": "构建 Apple TV 启动台",

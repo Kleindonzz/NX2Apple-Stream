@@ -62,6 +62,11 @@ import NXCore
     /// status line for the card. The build page is tvOS only; there is no iOS client target.
     @Published package private(set) var appleTVs: [AppleDevice] = []
     @Published package private(set) var appleTVStatus: String?
+    /// Live tvOS build log for the build page (every step and tool output, tail kept in
+    /// memory) and the file the full log is written to, so a failed build can be read
+    /// and sent whole instead of the truncated error tail in `appleTVStatus`.
+    @Published package private(set) var appleTVBuildLog = ""
+    @Published package private(set) var appleTVBuildLogPath: String?
     /// Xcode signing teams on this Mac and the one the tvOS build signs with, picked on the
     /// build page. Same defaults key as the iOS install card, so both builds share the pick.
     @Published package private(set) var signingTeams: [SigningTeam] = []
@@ -577,6 +582,21 @@ import NXCore
         }
     }
 
+    /// Appends one log chunk on the main actor, keeping the in-memory tail
+    /// bounded (the file keeps everything).
+    package func appendAppleTVBuildLog(_ chunk: String) {
+        appleTVBuildLog += chunk.hasSuffix("\n") ? chunk : chunk + "\n"
+        if appleTVBuildLog.count > 600_000 {
+            let tail = appleTVBuildLog.suffix(400_000)
+            appleTVBuildLog = tail.firstIndex(of: "\n").map { String(tail[tail.index(after: $0)...]) }
+                ?? String(tail)
+        }
+    }
+
+    package func clearAppleTVBuildLog() {
+        appleTVBuildLog = ""
+    }
+
     /// Builds the tvOS launcher and installs it on the Apple TV the page selected
     /// (`deviceID`); only when none was picked does it fall back to the first Apple TV.
     /// Signing uses the Mac's Xcode account; without a team or with developer mode off on
@@ -585,161 +605,24 @@ import NXCore
         guard !busy else { return }
         busy = true
         appleTVStatus = nil
+        appleTVBuildLog = ""
+        let logPath = NSHomeDirectory()
+            + "/Library/Application Support/NX2Apple/ClientBuild/tvos-build.log"
+        appleTVBuildLogPath = logPath
         // The page's selection wins; only fall back to the first device when none was picked.
         let deviceID = selectedDeviceID ?? appleTVs.first?.id
+        let sink = AppleTVBuildLogSink(path: logPath) { [weak self] chunk in
+            Task { @MainActor in self?.appendAppleTVBuildLog(chunk) }
+        }
         Task.detached { [team = signingTeam] in // capture on main actor, detached must not read it
-            let status = Self.performAppleTVBuildInstall(deviceID: deviceID, team: team)
+            let status = Self.performAppleTVBuildInstall(deviceID: deviceID, team: team,
+                                                         log: { sink.append($0) })
+            sink.append("== result: \(status) ==")
             await MainActor.run {
                 self.appleTVStatus = status
                 self.busy = false
             }
         }
-    }
-
-    private nonisolated static func performAppleTVBuildInstall(deviceID: String?, team pickedTeam: String) -> String {
-        guard let deviceID,
-              DeviceTools.pairedDevices().contains(where: { $0.id == deviceID && $0.platform == "tvOS" }) else {
-            return "no-device"
-        }
-        let resources = Bundle.main.resourcePath ?? ""
-        let source = resources + "/frontend-ios"
-        guard FileManager.default.fileExists(atPath: source + "/Package.swift") else {
-            return "no-source"
-        }
-        // Signing team: the one picked on the build page (shared with iOS installs
-        // through the same defaults key), else the first team Xcode/the keychain knows.
-        let picked = pickedTeam.isEmpty
-            ? (UserDefaults.standard.string(forKey: "signingTeam") ?? "") : pickedTeam
-        let team = picked.range(of: "^[A-Z0-9]{10}$", options: .regularExpression) != nil
-            ? picked : (DeviceTools.teams().first?.id ?? "")
-        guard !team.isEmpty else { return "sign-failed: no Xcode signing team on this Mac" }
-        guard let xcodegen = ["/opt/homebrew/bin/xcodegen", "/usr/local/bin/xcodegen",
-                              resources + "/xcodegen"].first(where: {
-            FileManager.default.isExecutableFile(atPath: $0)
-        }) else { return "sign-failed: xcodegen not found" }
-
-        // Work on a copy: the bundle copy is read-only/translocated, and the
-        // Moonlight deps fetch + SwiftPM build write into the package.
-        let fm = FileManager.default
-        let work = NSHomeDirectory() + "/Library/Application Support/NX2Apple/ClientBuild"
-        let pkg = work + "/frontend-ios"
-        try? fm.createDirectory(atPath: work, withIntermediateDirectories: true)
-        _ = runTool("/usr/bin/rsync", ["-a", "--delete", "--exclude", ".build",
-                                       source + "/", pkg + "/"])
-        guard fm.fileExists(atPath: pkg + "/Package.swift") else {
-            return "build-failed: could not copy frontend-ios"
-        }
-        let deps = runTool("/usr/bin/python3", [pkg + "/tools/fetch_moonlight_deps.py"])
-        if deps.localizedCaseInsensitiveContains("error") && !fm.fileExists(
-            atPath: pkg + "/Vendor/OpenSSL/libcrypto.xcframework") {
-            return "build-failed: " + String(deps.suffix(300))
-        }
-        // Minimal app project around the shell package (the DmShellTV target
-        // of Shell/project-shell.yml, without the iOS game frameworks: no
-        // game is built and no game data is transferred).
-        let appName = "DmShellTV"
-        let yml = """
-        name: \(appName)
-        options:
-          deploymentTarget:
-            tvOS: "26.0"
-        packages:
-          ShellUI:
-            path: \(pkg)
-        targets:
-          \(appName):
-            type: application
-            platform: tvOS
-            sources:
-              - path: \(pkg)/Shell/AppTV
-            dependencies:
-              - package: ShellUI
-                product: ShellUI
-              - package: ShellUI
-                product: MoonlightCore
-            info:
-              path: Info.plist
-              properties:
-                CFBundleDisplayName: NX2Apple
-                NSLocalNetworkUsageDescription: "Finds the Mac running NX2Apple streaming on this Wi-Fi."
-                NSBonjourServices: [_nvstream._tcp]
-                UIUserInterfaceStyle: Dark
-            settings:
-              PRODUCT_BUNDLE_IDENTIFIER: org.nxnative.shell.tv
-              PRODUCT_NAME: \(appName)
-              MARKETING_VERSION: "1.0"
-              CURRENT_PROJECT_VERSION: "1.0"
-              DEVELOPMENT_TEAM: \(team)
-              CODE_SIGN_STYLE: Automatic
-              TARGETED_DEVICE_FAMILY: "3"
-              SWIFT_VERSION: "5.0"
-        schemes:
-          \(appName):
-            build:
-              targets:
-                \(appName): all
-            run:
-              config: Release
-        """
-        do { try yml.write(toFile: work + "/project.yml", atomically: true, encoding: .utf8) }
-        catch { return "build-failed: could not write project.yml" }
-        let gen = runTool(xcodegen, ["generate", "--spec", work + "/project.yml",
-                                     "--project", work])
-        guard fm.fileExists(atPath: work + "/\(appName).xcodeproj/project.pbxproj") else {
-            return "build-failed: " + String(gen.suffix(300))
-        }
-        // Sign with the Xcode team and let Xcode provision the device, the
-        // same flags the iOS shell install uses (ShellInstall.buildCommand).
-        func build(bundleID: String) -> String {
-            runTool("/usr/bin/xcrun", ["xcodebuild", "-project", work + "/\(appName).xcodeproj",
-                                       "-scheme", appName, "-configuration", "Release",
-                                       "-destination", "id=\(deviceID)",
-                                       "-derivedDataPath", work + "/dd",
-                                       "-allowProvisioningUpdates",
-                                       "-allowProvisioningDeviceRegistration",
-                                       "DEVELOPMENT_TEAM=\(team)",
-                                       "PRODUCT_BUNDLE_IDENTIFIER=\(bundleID)", "build"])
-        }
-        var bundleID = "org.nxnative.shell.tv"
-        var output = build(bundleID: bundleID)
-        if output.localizedCaseInsensitiveContains("error:") {
-            // Identifier registered to another team: retry under this team's
-            // variant, as the iOS install does.
-            let variant = "org.nxnative.shell.\(team.lowercased()).tv"
-            let retry = build(bundleID: variant)
-            if !retry.localizedCaseInsensitiveContains("error:") {
-                bundleID = variant; output = retry
-            }
-        }
-        if output.localizedCaseInsensitiveContains("error:") {
-            let tail = output.split(separator: "\n").filter {
-                $0.localizedCaseInsensitiveContains("error:")
-            }.suffix(3).joined(separator: "\n")
-            return "sign-failed: " + String(tail.suffix(300))
-        }
-        let app = work + "/dd/Build/Products/Release-appletvos/\(appName).app"
-        guard fm.fileExists(atPath: app) else {
-            return "sign-failed: signed app not found at \(app)"
-        }
-        let install = runTool("/usr/bin/xcrun", ShellInstall.installCommand(
-            xcrun: "xcrun", device: deviceID, app: app).dropFirst().map { $0 })
-        if install.localizedCaseInsensitiveContains("error") {
-            return "install-failed: " + String(install.suffix(300))
-        }
-        return "installed"
-    }
-
-    private nonisolated static func runTool(_ tool: String, _ arguments: [String]) -> String {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: tool)
-        process.arguments = arguments
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = pipe
-        do { try process.run() } catch { return "" }
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        return String(decoding: data, as: UTF8.self)
     }
 
     /// The pairing page only answers while Sunshine runs, so the card offers it only then.

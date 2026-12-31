@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 import NXCore
 import NXModel
 
@@ -70,6 +71,7 @@ package struct AppleTVBuildView: View {
             prerequisitesBox
             progressBox
             resultRow
+            logBox
             HStack {
                 Button(loc.t("stream.refresh")) { store.refreshAppleTVs() }
                     .disabled(store.busy)
@@ -313,6 +315,53 @@ package struct AppleTVBuildView: View {
         case .current: return "stream.appleTVStep.working"
         case .pending: return "stream.appleTVStep.pending"
         case .failed: return "stream.appleTVStep.failed"
+        }
+    }
+
+// MARK: Build log
+
+    /// The full build log, live while building: every step and tool output,
+    /// selectable and copyable, with the file the whole log is written to.
+    /// Before this the page only showed a truncated error tail.
+    private var logBox: some View {
+        GroupBox(loc.t("stream.appleTVLog")) {
+            VStack(alignment: .leading, spacing: 6) {
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        Text(store.appleTVBuildLog.isEmpty
+                             ? loc.t("stream.appleTVLogEmpty") : store.appleTVBuildLog)
+                            .font(.system(.caption, design: .monospaced))
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .id("appleTVBuildLogTail")
+                    }
+                    .frame(height: 180)
+                    .onChange(of: store.appleTVBuildLog) { _ in
+                        proxy.scrollTo("appleTVBuildLogTail", anchor: .bottom)
+                    }
+                }
+                if let path = store.appleTVBuildLogPath {
+                    Text(path)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                HStack {
+                    Button(loc.t("diag.copy")) {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(store.appleTVBuildLog, forType: .string)
+                    }
+                    .disabled(store.appleTVBuildLog.isEmpty)
+                    Button(loc.t("stream.logClear"), role: .destructive) {
+                        store.clearAppleTVBuildLog()
+                    }
+                    .disabled(store.busy || store.appleTVBuildLog.isEmpty)
+                    Spacer()
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
