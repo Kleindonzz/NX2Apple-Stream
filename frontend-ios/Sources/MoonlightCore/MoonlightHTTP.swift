@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(QuartzCore)
+import QuartzCore
+#endif
 #if os(iOS) || os(tvOS)
 import MoonlightCommonC
 #endif
@@ -88,6 +91,9 @@ public struct MoonlightHTTPClient: Sendable {
             URLQueryItem(name: "rikeyid", value: String(riKeyId)),
             URLQueryItem(name: "localAudioPlayMode",
                          value: configuration.playAudioOnPC ? "1" : "0"),
+            // SURROUNDAUDIOINFO_FROM_AUDIO_CONFIGURATION(stereo):
+            // (channelMask 0x3 << 16) | channelCount 2.
+            URLQueryItem(name: "surroundAudioInfo", value: "196610"),
         ]
         #if os(iOS) || os(tvOS)
         if let extra = LiGetLaunchUrlQueryParameters() {
@@ -154,6 +160,10 @@ public enum MoonlightXML {
         }
         info.appVersion = fields["appversion"]
         info.state = fields["state"]
+        info.currentGameId = fields["currentgame"]
+        if let codec = fields["ServerCodecModeSupport"], let value = Int32(codec) {
+            info.codecModeSupport = value
+        }
         return info
     }
 
@@ -164,6 +174,16 @@ public enum MoonlightXML {
         parser.shouldResolveExternalEntities = false
         guard parser.parse() else { return [] }
         return delegate.apps
+    }
+
+    /// /launch and /resume reply: sessionUrl0 for LiStartConnection when
+    /// the host accepted (gamesession/resume = 1), nil on refusal.
+    public static func parseLaunchSessionUrl(_ data: Data) -> String? {
+        let fields = parseFields(data)
+        guard fields["gamesession"] == "1" || fields["resume"] == "1" else {
+            return nil
+        }
+        return fields["sessionUrl0"]
     }
 
     static func parseFields(_ data: Data) -> [String: String] {
@@ -244,11 +264,12 @@ public enum MoonlightXML {
 /// the frontend-ios build, so connecting fetches real server-info and runs
 /// the real Sunshine pairing handshake when the host is not paired yet.
 ///
-/// After pairing succeeds (or the host already knows this client) it stops
-/// at `.rendererUnavailable`: applist/launch and video decoding are the
-/// next step and are not wired yet, so it never pretends to stream. On
-/// macOS the C pairing core does not link (no OpenSSL/expat slices), so an
-/// unpaired host honestly reports `.pairingUnavailable` there.
+/// After pairing succeeds (or the host already knows this client) it runs
+/// applist, picks the NX2Apple library app, launch/resume over mTLS, then
+/// starts the moonlight-common-c connection (MoonlightStream.swift:
+/// VideoToolbox decode/render, Opus audio, controller/touch/mouse/keyboard
+/// return). On macOS the C core does not link (no OpenSSL/expat/opus
+/// slices), so streaming honestly reports `.rendererUnavailable` there.
 public final class LimelightTransport: MoonlightTransport, @unchecked Sendable {
     /// Stable alphanumeric client id sent as `uniqueid`. Taken from the
     /// stored client identity when there is one, so it survives relaunches
@@ -264,6 +285,7 @@ public final class LimelightTransport: MoonlightTransport, @unchecked Sendable {
     private var attempt: Attempt?
     private var task: Task<Void, Never>?
     private var executor: PairingHTTPExecutor?
+    private var streamSession: MoonlightStreamSession?
 
     private struct Attempt {
         var host: StreamingHost
@@ -319,14 +341,45 @@ public final class LimelightTransport: MoonlightTransport, @unchecked Sendable {
         attempt = nil
         let oldTask = task
         let oldExecutor = executor
+        let oldSession = streamSession
         task = nil
         executor = nil
+        streamSession = nil
         lock.unlock()
         oldTask?.cancel()
         oldExecutor?.invalidate()
+        oldSession?.stop()
     }
 
-    public func sendController(_ state: StreamingControllerState) {}
+    public var streamDisplayLayer: CALayer? {
+        lock.withLock { streamSession?.displayLayer }
+    }
+
+    public func sendController(_ state: StreamingControllerState) {
+        lock.withLock { streamSession }?.sendController(state)
+    }
+
+    @discardableResult
+    public func sendTouch(eventType: UInt8, pointerId: UInt32,
+                          x: Float, y: Float) -> Bool {
+        lock.withLock { streamSession }?
+            .sendTouch(eventType: eventType, pointerId: pointerId, x: x, y: y) ?? false
+    }
+
+    public func sendMousePosition(x: Int16, y: Int16,
+                                  referenceWidth: Int16, referenceHeight: Int16) {
+        lock.withLock { streamSession }?.sendMousePosition(
+            x: x, y: y, referenceWidth: referenceWidth, referenceHeight: referenceHeight)
+    }
+
+    public func sendMouseButton(pressed: Bool) {
+        lock.withLock { streamSession }?.sendMouseButton(pressed: pressed)
+    }
+
+    public func sendKeyboard(keyCode: Int16, pressed: Bool, modifiers: Int8) {
+        lock.withLock { streamSession }?.sendKeyboard(
+            keyCode: keyCode, pressed: pressed, modifiers: modifiers)
+    }
 
     // MARK: - Attempt lifecycle
 
@@ -474,7 +527,9 @@ public final class LimelightTransport: MoonlightTransport, @unchecked Sendable {
            await isAlreadyPaired(executor: activeExecutor, record: record,
                                  uniqueId: effectiveUniqueId) {
             emit(.paired(serverId: info.serverId))
-            emit(.failed(.rendererUnavailable))
+            await connectStream(executor: activeExecutor, record: record,
+                                info: info, attempt: attempt,
+                                uniqueId: effectiveUniqueId, emit: emit)
             return
         }
 
@@ -552,15 +607,106 @@ public final class LimelightTransport: MoonlightTransport, @unchecked Sendable {
                 return
             }
             emit(.pairingOutcome(.paired))
-            // Paired and persisted. applist/launch and the video renderer
-            // are the next step; stop honestly instead of pretending to
-            // stream.
-            emit(.failed(.rendererUnavailable))
+            // Paired and persisted: straight into applist/launch/stream.
+            await connectStream(executor: activeExecutor, record: record,
+                                info: info, attempt: attempt,
+                                uniqueId: effectiveUniqueId, emit: emit)
         case .outcome(let outcome):
             emit(.pairingOutcome(outcome))
         case .failed(let failure):
             emit(.failed(failure))
         }
+    }
+
+    /// applist -> pick the library app -> launch/resume -> LiStartConnection.
+    /// Every step logs its stage; failures surface as real failures, never
+    /// as a pretend stream.
+    private func connectStream(executor: PairingHTTPExecutor,
+                               record: PairedHostRecord,
+                               info: StreamingServerInfo,
+                               attempt: Attempt,
+                               uniqueId: String,
+                               emit: @escaping @Sendable (StreamingTransportEvent) -> Void) async {
+        emit(.connecting)
+        let host = attempt.host
+        var configuration = attempt.configuration
+        configuration.apply(serverInfo: info)
+
+        let apps: [StreamingHostAppEntry]
+        do {
+            let data = try await executor.send(
+                PairingHTTPRequest(path: "/applist",
+                                   query: "uniqueid=\(uniqueId)",
+                                   useHttps: true, timeoutMs: 5000),
+                pinnedServerCertPem: record.serverCertPem)
+            apps = MoonlightXML.parseAppList(data)
+        } catch {
+            StreamingLog.record("applist failed: \(error)")
+            emit(.failed(.hostUnreachable))
+            return
+        }
+        StreamingLog.record("applist: \(apps.map(\.title).joined(separator: ", "))")
+        emit(.appList(apps.map(\.title)))
+        guard let app = apps.first(where: { $0.title == configuration.appName }) else {
+            StreamingLog.record("host app \(configuration.appName) not in applist")
+            emit(.failed(.appNotFound))
+            return
+        }
+
+        // Another app already running: cancel it first, then launch ours.
+        // Our app already running: resume the same session.
+        var verb = "launch"
+        if let current = info.currentGameId, current != "0", !current.isEmpty {
+            if current == app.id {
+                verb = "resume"
+            } else {
+                StreamingLog.record("cancelling running app \(current) before launch")
+                _ = try? await executor.send(
+                    PairingHTTPRequest(path: "/cancel",
+                                       query: "uniqueid=\(uniqueId)",
+                                       useHttps: true, timeoutMs: 30000),
+                    pinnedServerCertPem: record.serverCertPem)
+            }
+        }
+
+        let riKey = (0..<16).map { _ in UInt8.random(in: 0...255) }
+        let riKeyHex = riKey.map { String(format: "%02x", $0) }.joined()
+        let riKeyId = Int32.random(in: 1...Int32.max)
+        let client = MoonlightHTTPClient(hostAddress: host.address,
+                                         httpsPort: record.httpsPort,
+                                         uniqueId: uniqueId)
+        guard let request = client.launchRequest(
+                verb: verb, appId: app.id, configuration: configuration,
+                riKeyHex: riKeyHex, riKeyId: Int(riKeyId)),
+              let url = request.url else {
+            emit(.failed(.other("launch request could not be built")))
+            return
+        }
+        let sessionUrl: String?
+        do {
+            StreamingLog.record("\(verb) app \(app.title) id=\(app.id) mode=\(configuration.width)x\(configuration.height)x\(configuration.frameRate)")
+            let data = try await executor.send(
+                PairingHTTPRequest(path: url.path,
+                                   query: url.query,
+                                   useHttps: true, timeoutMs: 30000),
+                pinnedServerCertPem: record.serverCertPem)
+            sessionUrl = MoonlightXML.parseLaunchSessionUrl(data)
+            if sessionUrl == nil {
+                StreamingLog.record("\(verb) refused by host")
+                emit(.failed(.streamDropped))
+                return
+            }
+        } catch {
+            StreamingLog.record("\(verb) failed: \(error)")
+            emit(.failed(.hostUnreachable))
+            return
+        }
+
+        let session = MoonlightStreamSession(configuration: configuration, events: emit)
+        lock.withLock { streamSession = session }
+        session.start(address: host.address, appVersion: info.appVersion,
+                      codecModeSupport: info.codecModeSupport ?? 0,
+                      sessionUrl: sessionUrl, riKey: riKey, riKeyId: riKeyId)
     }
 
     /// HTTPS server-info with the client identity, pinned to the stored

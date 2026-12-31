@@ -1,5 +1,8 @@
 import Foundation
 import Network
+#if canImport(QuartzCore)
+import QuartzCore
+#endif
 #if canImport(Combine)
 import Combine
 #endif
@@ -50,7 +53,7 @@ public final class StreamingCore: ObservableObject {
     private static let lastHostKey = "streaming.lastHost"
     private static let pairedHostsKey = "streaming.pairedHosts"
 
-    public init(transport: MoonlightTransport = LimelightTransport(),   // real server-info and pairing exchange; stops at rendererUnavailable until applist/video land
+    public init(transport: MoonlightTransport = LimelightTransport(),   // real server-info, pairing, applist/launch and decode/render/audio/input
                 defaults: UserDefaults = .standard) {
         self.transport = transport
         self.defaults = defaults
@@ -412,5 +415,34 @@ public final class StreamingCore: ObservableObject {
     public func sendController(_ state: StreamingControllerState) {
         guard phase == .inLibrary else { return }
         transport.sendController(state)
+    }
+
+    /// Hardware decode surface for the streaming page while inLibrary.
+    public var streamDisplayLayer: CALayer? { transport.streamDisplayLayer }
+
+    /// Normalized touch on the video area; false when the host has no
+    /// touch events (page falls back to mouse position + button).
+    @discardableResult
+    public func sendTouch(eventType: UInt8, pointerId: UInt32,
+                          x: Float, y: Float) -> Bool {
+        guard phase == .inLibrary else { return false }
+        return transport.sendTouch(eventType: eventType, pointerId: pointerId, x: x, y: y)
+    }
+
+    public func sendMousePosition(x: Int16, y: Int16,
+                                  referenceWidth: Int16, referenceHeight: Int16) {
+        guard phase == .inLibrary else { return }
+        transport.sendMousePosition(x: x, y: y, referenceWidth: referenceWidth,
+                                    referenceHeight: referenceHeight)
+    }
+
+    public func sendMouseButton(pressed: Bool) {
+        guard phase == .inLibrary else { return }
+        transport.sendMouseButton(pressed: pressed)
+    }
+
+    public func sendKeyboard(keyCode: Int16, pressed: Bool, modifiers: Int8 = 0) {
+        guard phase == .inLibrary else { return }
+        transport.sendKeyboard(keyCode: keyCode, pressed: pressed, modifiers: modifiers)
     }
 }

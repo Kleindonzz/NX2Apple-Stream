@@ -1,4 +1,8 @@
 import SwiftUI
+import GameController
+#if canImport(QuartzCore)
+import QuartzCore
+#endif
 import MoonlightCore
 
 /// Streaming page: find or add the Mac running NX2Apple-Stream, pair with it, then connect
@@ -13,14 +17,16 @@ import MoonlightCore
 /// makes the whole iOS/tvOS app GPL-3.0 when distributed. Streaming is built into this
 /// launcher; there is no separate client to open. The Moonlight core (MoonlightCore)
 /// drives discovery, pairing with the real PIN, connecting, streaming and
-/// disconnected-with-reason, and marks paired hosts in its host list. Pairing is wired;
-/// until applist/launch and the video renderer land, a paired host stops at the explicit
-/// renderer-unavailable failure instead of pretending to stream.
+/// disconnected-with-reason, and marks paired hosts in its host list. Pairing,
+/// applist/launch, hardware decode/render, Opus audio and controller/touch
+/// input return are wired; inLibrary embeds the decode surface below.
 public struct StreamingView: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var core = StreamingCore()
     @State private var newHost = ""
     @State private var showLog = false
+    @State private var touchActive = false
+    @State private var touchUnsupported = false
 
     public init() {}
 
@@ -72,6 +78,7 @@ public struct StreamingView: View {
         }
         .onAppear { core.startDiscovery(); core.refreshLog() }
         .onDisappear { core.stopDiscovery() }
+        .task(id: phase == .inLibrary) { await pollGamepad() }
     }
 
     // MARK: - Host discovery
@@ -230,6 +237,9 @@ public struct StreamingView: View {
             }
             Button(ShellStrings.text("Back"), role: .cancel) { core.cancel() }
         case .inLibrary:
+            if let layer = core.streamDisplayLayer {
+                streamVideo(layer)
+            }
             Label(ShellStrings.text("Streaming the Mac library"), systemImage: "tv.and.mediabox")
                 .foregroundStyle(.green)
             Button(ShellStrings.text("Disconnect"), role: .destructive) { core.disconnect() }
@@ -285,6 +295,99 @@ public struct StreamingView: View {
         }
     }
 
+    // MARK: - Stream video and input
+
+    /// The hardware decode surface, 16:9, with touch return on iOS:
+    /// normalized LiSendTouchEvent, falling back to absolute mouse
+    /// position + left button when the host has no touch events.
+    private func streamVideo(_ layer: CALayer) -> some View {
+        GeometryReader { geometry in
+            StreamVideoView(layer: layer)
+                .frame(width: geometry.size.width,
+                       height: geometry.size.width * 9 / 16)
+                #if os(iOS)
+                .gesture(DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        let width = max(1, geometry.size.width)
+                        let height = max(1, geometry.size.width * 9 / 16)
+                        let x = Float(min(max(value.location.x / width, 0), 1))
+                        let y = Float(min(max(value.location.y / height, 0), 1))
+                        if touchUnsupported {
+                            core.sendMousePosition(
+                                x: Int16(x * 1000), y: Int16(y * 1000),
+                                referenceWidth: 1000, referenceHeight: 1000)
+                            if !touchActive { core.sendMouseButton(pressed: true) }
+                        } else {
+                            // LI_TOUCH_EVENT_DOWN 0x01 / MOVE 0x03.
+                            let ok = core.sendTouch(
+                                eventType: touchActive ? 0x03 : 0x01,
+                                pointerId: 0, x: x, y: y)
+                            if !ok {
+                                touchUnsupported = true
+                                core.sendMousePosition(
+                                    x: Int16(x * 1000), y: Int16(y * 1000),
+                                    referenceWidth: 1000, referenceHeight: 1000)
+                                core.sendMouseButton(pressed: true)
+                            }
+                        }
+                        touchActive = true
+                    }
+                    .onEnded { value in
+                        let width = max(1, geometry.size.width)
+                        let height = max(1, geometry.size.width * 9 / 16)
+                        let x = Float(min(max(value.location.x / width, 0), 1))
+                        let y = Float(min(max(value.location.y / height, 0), 1))
+                        if touchUnsupported {
+                            core.sendMouseButton(pressed: false)
+                        } else {
+                            // LI_TOUCH_EVENT_UP 0x02.
+                            _ = core.sendTouch(eventType: 0x02, pointerId: 0, x: x, y: y)
+                        }
+                        touchActive = false
+                    })
+                #endif
+        }
+        .aspectRatio(16 / 9, contentMode: .fit)
+        .background(Color.black)
+    }
+
+    /// Poll the first extended gamepad at ~60 Hz while streaming and map
+    /// it to LiSendMultiControllerEvent state. Direct-to-Mac controllers
+    /// keep working untouched; this is the phone/TV return path.
+    private func pollGamepad() async {
+        guard phase == .inLibrary else { return }
+        while !Task.isCancelled, phase == .inLibrary {
+            if let pad = GCController.controllers()
+                .compactMap(\.extendedGamepad).first {
+                var state = StreamingControllerState()
+                var flags: Int32 = 0
+                if pad.buttonA.isPressed { flags |= StreamingControllerState.Button.a }
+                if pad.buttonB.isPressed { flags |= StreamingControllerState.Button.b }
+                if pad.buttonX.isPressed { flags |= StreamingControllerState.Button.x }
+                if pad.buttonY.isPressed { flags |= StreamingControllerState.Button.y }
+                if pad.leftShoulder.isPressed { flags |= StreamingControllerState.Button.leftBumper }
+                if pad.rightShoulder.isPressed { flags |= StreamingControllerState.Button.rightBumper }
+                if pad.leftThumbstickButton?.isPressed == true { flags |= StreamingControllerState.Button.leftStick }
+                if pad.rightThumbstickButton?.isPressed == true { flags |= StreamingControllerState.Button.rightStick }
+                if pad.buttonMenu.isPressed { flags |= StreamingControllerState.Button.start }
+                if pad.buttonOptions?.isPressed == true { flags |= StreamingControllerState.Button.back }
+                if pad.dpad.up.isPressed { flags |= StreamingControllerState.Button.up }
+                if pad.dpad.down.isPressed { flags |= StreamingControllerState.Button.down }
+                if pad.dpad.left.isPressed { flags |= StreamingControllerState.Button.left }
+                if pad.dpad.right.isPressed { flags |= StreamingControllerState.Button.right }
+                state.buttonFlags = flags
+                state.leftTrigger = UInt8(min(255, max(0, pad.leftTrigger.value * 255)))
+                state.rightTrigger = UInt8(min(255, max(0, pad.rightTrigger.value * 255)))
+                state.leftStickX = Int16(min(32767, max(-32768, pad.leftThumbstick.xAxis.value * 32767)))
+                state.leftStickY = Int16(min(32767, max(-32768, pad.leftThumbstick.yAxis.value * 32767)))
+                state.rightStickX = Int16(min(32767, max(-32768, pad.rightThumbstick.xAxis.value * 32767)))
+                state.rightStickY = Int16(min(32767, max(-32768, pad.rightThumbstick.yAxis.value * 32767)))
+                core.sendController(state)
+            }
+            try? await Task.sleep(for: .milliseconds(16))
+        }
+    }
+
     // MARK: - Hosts
 
     private func addHost() {
@@ -292,3 +395,62 @@ public struct StreamingView: View {
         newHost = ""
     }
 }
+
+
+#if os(iOS) || os(tvOS)
+/// Embeds the transport's AVSampleBufferDisplayLayer.
+private struct StreamVideoView: UIViewRepresentable {
+    let layer: CALayer
+
+    func makeUIView(context: Context) -> StreamVideoUIView {
+        StreamVideoUIView(layer: layer)
+    }
+
+    func updateUIView(_ uiView: StreamVideoUIView, context: Context) {
+        uiView.attach(layer)
+    }
+}
+
+private final class StreamVideoUIView: UIView {
+    private var videoLayer: CALayer?
+
+    init(layer: CALayer) {
+        super.init(frame: .zero)
+        backgroundColor = .black
+        attach(layer)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    func attach(_ layer: CALayer) {
+        guard videoLayer !== layer else { return }
+        videoLayer?.removeFromSuperlayer()
+        videoLayer = layer
+        self.layer.addSublayer(layer)
+        setNeedsLayout()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        videoLayer?.frame = bounds
+    }
+}
+#elseif os(macOS)
+/// Embeds the transport's decode layer (nil renderer on macOS today).
+private struct StreamVideoView: NSViewRepresentable {
+    let layer: CALayer
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        view.wantsLayer = true
+        view.layer?.backgroundColor = CGColor(red: 0, green: 0, blue: 0, alpha: 1)
+        layer.frame = view.bounds
+        layer.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
+        view.layer?.addSublayer(layer)
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {}
+}
+#endif

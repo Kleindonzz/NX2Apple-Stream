@@ -2,8 +2,8 @@ import Foundation
 
 /// Core specification from the kk (host) and zhou (UI) interface replies, 2026-12-29.
 /// Everything here is a contract the transport and the page share. Pairing is
-/// implemented in MoonlightPairing.swift; applist/launch and the video renderer
-/// are not, so nothing here pretends a stream is running.
+/// implemented in MoonlightPairing.swift; applist/launch, decode/render,
+/// audio and input live in MoonlightHTTP.swift + MoonlightStream.swift.
 
 // MARK: - Host app selection (kk 1)
 
@@ -123,11 +123,17 @@ public struct StreamingServerInfo: Equatable, Sendable {
     /// legacy hosts report). Kept for diagnostics; pairing does not branch
     /// on it, the C core handles the unique-id switch itself.
     public var state: String?
+    /// App id currently running on the host (`currentgame`), "0"/nil when
+    /// idle. Drives launch vs resume vs cancel-then-launch.
+    public var currentGameId: String?
+    /// Raw `ServerCodecModeSupport` for LiStartConnection.
+    public var codecModeSupport: Int32?
 
     public init(hostName: String? = nil, serverId: String? = nil,
                 httpsPort: UInt16? = nil, isPaired: Bool? = nil,
                 supportsHEVC: Bool? = nil, appVersion: String? = nil,
-                state: String? = nil) {
+                state: String? = nil, currentGameId: String? = nil,
+                codecModeSupport: Int32? = nil) {
         self.hostName = hostName
         self.serverId = serverId
         self.httpsPort = httpsPort
@@ -135,6 +141,8 @@ public struct StreamingServerInfo: Equatable, Sendable {
         self.supportsHEVC = supportsHEVC
         self.appVersion = appVersion
         self.state = state
+        self.currentGameId = currentGameId
+        self.codecModeSupport = codecModeSupport
     }
 }
 

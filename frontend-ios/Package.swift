@@ -34,6 +34,10 @@ let package = Package(
         // (headers in Sources/MoonlightCommonC/expat, MIT). Same slice layout
         // as OpenSSL, so the dependency below is conditional the same way.
         .binaryTarget(name: "libexpat", path: "Vendor/Expat/libexpat.xcframework"),
+        // libopus prebuilt from the same moonlight-apple-deps v4 zip
+        // (opus/lib/<slice>/libopus.a), for stream audio decoding.
+        // Same iOS/tvOS-only slice layout as OpenSSL/expat.
+        .binaryTarget(name: "libopus", path: "Vendor/Opus/libopus.xcframework"),
         // Vendored moonlight-common-c (GPL-3.0) with enet, nanors, OpenSSL
         // and expat headers. The C core is enabled: every vendored .c builds
         // except enet/win32.c (Windows only), including src/Pairing.c now
@@ -64,7 +68,8 @@ let package = Package(
         // MoonlightHTTP.swift guards its MoonlightCommonC import and the
         // one C call with #if os(iOS) || os(tvOS), matching this condition.
         .target(name: "MoonlightCore", dependencies: [
-            .target(name: "MoonlightCommonC", condition: .when(platforms: [.iOS, .tvOS]))
+            .target(name: "MoonlightCommonC", condition: .when(platforms: [.iOS, .tvOS])),
+            .target(name: "libopus", condition: .when(platforms: [.iOS, .tvOS]))
         ]),
         .target(name: "ShellUI", dependencies: ["MoonlightCore"], resources: [.process("Resources")]),
         .target(name: "ShellControllers", dependencies: ["ShellUI"]),

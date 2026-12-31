@@ -31,6 +31,7 @@ SHA256 = "977ad42fa611ee7556b742b1c6aa7e4661a8b4fa8ddcb076e231806f9c9e8e27"
 LIBS = {
     "openssl": ("Vendor/OpenSSL", ["libcrypto", "libssl"]),
     "libexpat": ("Vendor/Expat", ["libexpat"]),
+    "opus": ("Vendor/Opus", ["libopus"]),
 }
 SLICES = {  # zip lib dir -> (xcframework identifier, platform, variant or None, archs)
     "iOS": ("ios-arm64", "ios", None, ["arm64"]),
@@ -104,7 +105,7 @@ def main():
                         dest.parent.mkdir(parents=True, exist_ok=True)
                         dest.write_bytes(z.read(member))
                     (xcf / "Info.plist").write_text(info_plist(lib))
-    print("moonlight deps: Vendor/OpenSSL + Vendor/Expat xcframeworks assembled")
+    print("moonlight deps: Vendor/OpenSSL + Vendor/Expat + Vendor/Opus xcframeworks assembled")
     return 0
 
 

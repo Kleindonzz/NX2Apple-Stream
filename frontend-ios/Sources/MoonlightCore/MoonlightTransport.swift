@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(QuartzCore)
+import QuartzCore
+#endif
 
 /// Stream parameters for one connection (kk 4): iPhone 1080p60 at 20 Mbps,
 /// Apple TV 4K60 at 40 Mbps (never 1080p on TV), HEVC with H.264 fallback when
@@ -69,6 +72,16 @@ public protocol MoonlightTransport: AnyObject {
     func disconnect()
     /// Controller state for `LiSendMultiControllerEvent`. No-op before streaming.
     func sendController(_ state: StreamingControllerState)
+    /// Hardware decode surface to embed while streaming, nil when this
+    /// build has no renderer (macOS, tests, previews).
+    var streamDisplayLayer: CALayer? { get }
+    /// Normalized touch on the video area; false = host has no touch
+    /// events, caller falls back to mouse position + button.
+    @discardableResult
+    func sendTouch(eventType: UInt8, pointerId: UInt32, x: Float, y: Float) -> Bool
+    func sendMousePosition(x: Int16, y: Int16, referenceWidth: Int16, referenceHeight: Int16)
+    func sendMouseButton(pressed: Bool)
+    func sendKeyboard(keyCode: Int16, pressed: Bool, modifiers: Int8)
 }
 
 /// Placeholder for tests and previews; the core default is LimelightTransport.
@@ -76,6 +89,12 @@ public protocol MoonlightTransport: AnyObject {
 /// `LimelightTransport` in MoonlightHTTP.swift is the real HTTP seam behind it.
 public extension MoonlightTransport {
     func pairingPinRegenerated(_ pin: String) {}
+    var streamDisplayLayer: CALayer? { nil }
+    @discardableResult
+    func sendTouch(eventType: UInt8, pointerId: UInt32, x: Float, y: Float) -> Bool { false }
+    func sendMousePosition(x: Int16, y: Int16, referenceWidth: Int16, referenceHeight: Int16) {}
+    func sendMouseButton(pressed: Bool) {}
+    func sendKeyboard(keyCode: Int16, pressed: Bool, modifiers: Int8) {}
 }
 
 public final class UnavailableMoonlightTransport: MoonlightTransport {
