@@ -312,6 +312,11 @@ public final class MoonlightStreamSession: @unchecked Sendable {
             heldKeyboardKeys = held
             return old
         }
+        if held != previous {
+            StreamingLog.record(
+                "controller keyboard fallback keys="
+                + held.sorted().map { String(format: "0x%02X", $0) }.joined(separator: ","))
+        }
         for key in held.subtracting(previous) {
             _ = LiSendKeyboardEvent(key, 0x03, 0)
         }
@@ -350,6 +355,13 @@ public final class MoonlightStreamSession: @unchecked Sendable {
         guard isStarted else { return }
         // BUTTON_ACTION_PRESS 0x07 / RELEASE 0x08, BUTTON_LEFT 0x01.
         _ = LiSendMouseButtonEvent(pressed ? 0x07 : 0x08, 0x01)
+        #endif
+    }
+
+    public func sendMouseMove(dx: Int16, dy: Int16) {
+        #if os(iOS) || os(tvOS)
+        guard isStarted, dx != 0 || dy != 0 else { return }
+        _ = LiSendMouseMoveEvent(dx, dy)
         #endif
     }
 

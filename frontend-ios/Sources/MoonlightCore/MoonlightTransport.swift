@@ -104,6 +104,8 @@ public protocol MoonlightTransport: AnyObject {
     func sendTouch(eventType: UInt8, pointerId: UInt32, x: Float, y: Float) -> Bool
     func sendMousePosition(x: Int16, y: Int16, referenceWidth: Int16, referenceHeight: Int16)
     func sendMouseButton(pressed: Bool)
+    /// Relative mouse move (right-stick camera view in games).
+    func sendMouseMove(dx: Int16, dy: Int16)
     func sendKeyboard(keyCode: Int16, pressed: Bool, modifiers: Int8)
 }
 
@@ -118,6 +120,7 @@ public extension MoonlightTransport {
     func sendTouch(eventType: UInt8, pointerId: UInt32, x: Float, y: Float) -> Bool { false }
     func sendMousePosition(x: Int16, y: Int16, referenceWidth: Int16, referenceHeight: Int16) {}
     func sendMouseButton(pressed: Bool) {}
+    func sendMouseMove(dx: Int16, dy: Int16) {}
     func sendKeyboard(keyCode: Int16, pressed: Bool, modifiers: Int8) {}
 }
 

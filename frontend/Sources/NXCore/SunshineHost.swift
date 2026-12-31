@@ -339,6 +339,15 @@ package enum StreamingPresent {
     /// nothing on the second connection. The handler no-ops while the
     /// window is already front and full screen.
     package static let ensureNotification = Notification.Name("com.nx2apple.streaming.ensure")
+    /// Posted locally when a game starts while a client streams: the
+    /// launcher must yield the front (leave full screen, stop ensuring)
+    /// so the streamed pad's keyboard fallback reaches the game window,
+    /// not the launcher library behind/over it (device report: pad
+    /// controlled the launcher, never the game).
+    package static let gameLaunchedNotification = Notification.Name("com.nx2apple.streaming.gameLaunched")
+    /// Posted locally when that game exits: ensure may present the
+    /// library again for the still-streaming client.
+    package static let gameEndedNotification = Notification.Name("com.nx2apple.streaming.gameEnded")
 }
 
 /// How the library presents while streaming. Auto uses the TV layout when a client opens the

@@ -405,6 +405,10 @@ public final class LimelightTransport: MoonlightTransport, @unchecked Sendable {
         lock.withLock { streamSession }?.sendMouseButton(pressed: pressed)
     }
 
+    public func sendMouseMove(dx: Int16, dy: Int16) {
+        lock.withLock { streamSession }?.sendMouseMove(dx: dx, dy: dy)
+    }
+
     public func sendKeyboard(keyCode: Int16, pressed: Bool, modifiers: Int8) {
         lock.withLock { streamSession }?.sendKeyboard(
             keyCode: keyCode, pressed: pressed, modifiers: modifiers)

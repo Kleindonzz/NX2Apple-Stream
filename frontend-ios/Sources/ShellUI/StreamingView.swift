@@ -707,6 +707,16 @@ public struct StreamingView: View {
                 }
 
                 core.sendController(state)
+                // Right stick has no engine key; it is the mouse view.
+                // Nothing sent it before, so camera never moved from the
+                // pad. Quadratic response past a dead zone, ~14 px/poll
+                // at full deflection (60 Hz poll).
+                let rx = Double(state.rightStickX) / 32767
+                let ry = Double(state.rightStickY) / 32767
+                if abs(rx) > 0.15 || abs(ry) > 0.15 {
+                    core.sendMouseMove(dx: Int16(rx * abs(rx) * 14),
+                                       dy: Int16(-ry * abs(ry) * 14))
+                }
                 sentCount += 1
                 previousState = state
                 if now.timeIntervalSince(lastSummary) >= 5 {

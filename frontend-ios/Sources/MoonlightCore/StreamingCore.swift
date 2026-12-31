@@ -468,6 +468,11 @@ public final class StreamingCore: ObservableObject {
         transport.sendMouseButton(pressed: pressed)
     }
 
+    public func sendMouseMove(dx: Int16, dy: Int16) {
+        guard phase == .inLibrary else { return }
+        transport.sendMouseMove(dx: dx, dy: dy)
+    }
+
     public func sendKeyboard(keyCode: Int16, pressed: Bool, modifiers: Int8 = 0) {
         guard phase == .inLibrary else { return }
         transport.sendKeyboard(keyCode: keyCode, pressed: pressed, modifiers: modifiers)

@@ -279,6 +279,7 @@ extension LauncherView {
             repo: stores.repo.path,
             labels: loc.t,
             lang: loc.lang,
+            fullscreen: stores.sunshine.sessionState == .streaming,
             player: stores.players.active,
             allPlayers: stores.players.profiles,
             saves: (stores.saveSettings.global, stores.saveSettings.game(currentGame.titleID)),
@@ -313,6 +314,11 @@ extension LauncherView {
                                 launchError = error.localizedDescription
                                 return
                             }
+                            if stores.sunshine.sessionState == .streaming {
+                                NotificationCenter.default.post(
+                                    name: StreamingPresent.gameLaunchedNotification, object: nil)
+                                app?.activate(options: [.activateAllWindows])
+                            }
                             library.recordPlayed(currentGame.id)
                             let startedTitleID = currentGame.titleID
                             playSessions.started(titleID: startedTitleID, title: currentGame.displayName(loc.lang))
@@ -320,6 +326,8 @@ extension LauncherView {
                                 CheatFuseMonitor.shared.didStart(pid: pid, pending: armedCheats)
                                 let sessionStore = playSessions
                                 GameReturnWatcher.shared.didStart(pid: pid) {
+                                    NotificationCenter.default.post(
+                                        name: StreamingPresent.gameEndedNotification, object: nil)
                                     sessionStore.ended(titleID: startedTitleID)
                                     CheatFuseMonitor.shared.didExit(pid: pid)
                                     CloudSaveSend.afterExit(app: currentGame.appPath, titleID: currentGame.titleID, environment: withRecording, engine: SaveEngines.forApp(currentGame.appPath, titleID: currentGame.titleID))

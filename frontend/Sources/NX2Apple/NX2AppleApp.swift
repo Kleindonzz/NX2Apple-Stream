@@ -98,6 +98,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             forName: StreamingPresent.endedNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { Self.leaveFullScreen() }
         }
+        // A game launched for the streaming client owns the front until
+        // it exits: leave full screen and suppress every present/ensure
+        // (even a fresh connect's force) so the launcher window cannot
+        // sit over the game eating the pad's keyboard fallback.
+        NotificationCenter.default.addObserver(
+            forName: StreamingPresent.gameLaunchedNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated {
+                Self.gameRunningForStream = true
+                Self.ensureSuppressed = true
+                Self.pendingPresent = false; Self.pendingPresentForce = false
+                RuntimeLog.record("streaming game launched: launcher yields front/full screen")
+                Self.leaveFullScreen()
+            }
+        }
+        NotificationCenter.default.addObserver(
+            forName: StreamingPresent.gameEndedNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated {
+                Self.gameRunningForStream = false
+                Self.ensureSuppressed = false
+                RuntimeLog.record("streaming game ended: launcher may present again")
+            }
+        }
         // Full-screen transitions are animated and styleMask keeps
         // .fullScreen until an exit finishes: a present landing mid-exit
         // used to see .fullScreen, skip the toggle, and end up windowed.
@@ -128,7 +150,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // never re-presented and streamed keys went to the other app.
         NotificationCenter.default.addObserver(
             forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { Self.ensureSuppressed = false }
+            MainActor.assumeIsolated {
+                if !Self.gameRunningForStream { Self.ensureSuppressed = false }
+            }
         }
         NotificationCenter.default.addObserver(
             forName: NSWindow.didEnterFullScreenNotification, object: nil, queue: .main) { _ in
@@ -156,6 +180,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @MainActor private static var pendingPresentForce = false
     @MainActor private static var pendingLeave = false
     @MainActor private static var ensureSuppressed = false
+    @MainActor private static var gameRunningForStream = false
     @MainActor private static var leavingForDisconnect = false
     @MainActor private static var lastPresentAttempt = Date.distantPast
 
@@ -169,6 +194,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// client. `force` is a fresh start edge; an unforced ensure only
     /// repairs a window that is not presented, at most every five seconds.
     @MainActor private static func presentLauncher(force: Bool) {
+        if gameRunningForStream { return }
         if force { ensureSuppressed = false }
         else if ensureSuppressed { return }
         guard let window = launcherWindow() else { return }
