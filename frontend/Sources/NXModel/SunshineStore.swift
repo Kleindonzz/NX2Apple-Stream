@@ -804,7 +804,8 @@ import NXCore
     /// loopback catches every session start: on the transition to
     /// streaming the launcher presents itself (library, full screen)
     /// exactly as the app command would. Session end only updates the
-    /// state and log; the window is left as the user has it.
+    /// state and log, and posts StreamingPresent.endedNotification so a
+    /// window that entered full screen for the stream exits it again.
     private func startSessionPolling() {
         Task { [weak self] in
             while !Task.isCancelled {
@@ -824,7 +825,8 @@ import NXCore
             NotificationCenter.default.post(name: StreamingPresent.notification, object: nil)
         } else if sessionState == .streaming {
             sessionState = .available
-            recordLog("streaming session ended")
+            recordLog("streaming session ended: leaving full screen")
+            NotificationCenter.default.post(name: StreamingPresent.endedNotification, object: nil)
         }
     }
 

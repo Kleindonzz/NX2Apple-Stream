@@ -67,9 +67,15 @@ public struct StreamingView: View {
             core.stopDiscovery()
             setStreamOrientation(landscape: false)
         }
-        .onChange(of: phase == .inLibrary) { _, streaming in
+        .onChange(of: phase == .inLibrary) { wasStreaming, streaming in
             showStreamControls = true
             setStreamOrientation(landscape: streaming)
+            // Disconnect cancels full screen: a manual disconnect (phase
+            // back to idle) closes the full-screen cover entirely, back to
+            // the library in portrait. An unexpected drop stays on the
+            // streaming page for retry, already out of the full-screen
+            // stream view with orientation restored above.
+            if wasStreaming, !streaming, phase == .idle { dismiss() }
         }
         .task(id: phase == .inLibrary) { await pollGamepad() }
         .task(id: showStreamControls && phase == .inLibrary) {

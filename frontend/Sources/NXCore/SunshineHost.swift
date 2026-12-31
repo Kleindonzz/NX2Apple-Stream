@@ -317,6 +317,9 @@ package struct SystemSunshineHost: SunshineHosting {
 package enum StreamingPresent {
     package static let distributedName = "com.nx2apple.streaming.present"
     package static let notification = Notification.Name(distributedName)
+    /// Posted locally when the client session ends, so a window that went
+    /// full screen for the stream leaves full screen again.
+    package static let endedNotification = Notification.Name("com.nx2apple.streaming.ended")
 }
 
 /// How the library presents while streaming. Auto uses the TV layout when a client opens the
