@@ -58,15 +58,10 @@ import NXCore
         package let name: String
         package init(id: String, name: String) { self.id = id; self.name = name }
     }
-    /// Apple TVs paired with this Mac (devicectl, platform tvOS only), the paired iPhones and
-    /// iPads for the iOS client target, and the build/install status line for the card.
+    /// Apple TVs paired with this Mac (devicectl, platform tvOS only) and the build/install
+    /// status line for the card. The build page is tvOS only; there is no iOS client target.
     @Published package private(set) var appleTVs: [AppleDevice] = []
-    @Published package private(set) var iosDevices: [AppleDevice] = []
     @Published package private(set) var appleTVStatus: String?
-    /// Which client app the Mac launcher builds: the iOS or the Apple TV launcher (both from
-    /// frontend-ios with the streaming page), one flow with a target picker.
-    @Published package var clientTarget: ClientTarget = .ios
-    package enum ClientTarget: String, CaseIterable, Sendable { case ios, tvos }
     /// The external install's web account, typed in the card and kept in the Keychain.
     @Published package var username = SunshineCredentials.defaultUsername
     @Published package var password = SunshineCredentials.defaultPassword
@@ -546,7 +541,6 @@ import NXCore
             let devices = DeviceTools.pairedDevices()
             await MainActor.run {
                 self.appleTVs = devices.filter { $0.platform == "tvOS" }
-                self.iosDevices = devices.filter { $0.platform == "iOS" }
             }
         }
     }
@@ -571,19 +565,18 @@ import NXCore
         }
     }
 
-    /// Builds the launcher for the chosen client target and installs it on the device the page
-    /// selected (`deviceID`); only when none was picked does it fall back to the first device
-    /// of the target's list. Signing uses the Mac's Xcode account; without a team or with
-    /// developer mode off on the TV the tools say so and the status line shows it.
+    /// Builds the tvOS launcher and installs it on the Apple TV the page selected
+    /// (`deviceID`); only when none was picked does it fall back to the first Apple TV.
+    /// Signing uses the Mac's Xcode account; without a team or with developer mode off on
+    /// the TV the tools say so and the status line shows it.
     package func buildInstallAppleTV(deviceID selectedDeviceID: String? = nil) {
         guard !busy else { return }
         busy = true
         appleTVStatus = nil
-        let target = clientTarget
         // The page's selection wins; only fall back to the first device when none was picked.
-        let deviceID = selectedDeviceID ?? (target == .tvos ? appleTVs.first?.id : iosDevices.first?.id)
+        let deviceID = selectedDeviceID ?? appleTVs.first?.id
         Task.detached {
-            let status = Self.performAppleTVBuildInstall(target: target, deviceID: deviceID)
+            let status = Self.performAppleTVBuildInstall(deviceID: deviceID)
             await MainActor.run {
                 self.appleTVStatus = status
                 self.busy = false
@@ -591,10 +584,9 @@ import NXCore
         }
     }
 
-    private nonisolated static func performAppleTVBuildInstall(target: ClientTarget, deviceID: String?) -> String {
-        let platform = target == .tvos ? "tvOS" : "iOS"
+    private nonisolated static func performAppleTVBuildInstall(deviceID: String?) -> String {
         guard let deviceID,
-              DeviceTools.pairedDevices().contains(where: { $0.id == deviceID && $0.platform == platform }) else {
+              DeviceTools.pairedDevices().contains(where: { $0.id == deviceID && $0.platform == "tvOS" }) else {
             return "no-device"
         }
         let resources = Bundle.main.resourcePath ?? ""
@@ -632,22 +624,21 @@ import NXCore
         // Minimal app project around the shell package (the DmShellTV target
         // of Shell/project-shell.yml, without the iOS game frameworks: no
         // game is built and no game data is transferred).
-        let isTV = target == .tvos
-        let appName = isTV ? "DmShellTV" : "DmShell"
+        let appName = "DmShellTV"
         let yml = """
         name: \(appName)
         options:
           deploymentTarget:
-            \(isTV ? "tvOS" : "iOS"): "26.0"
+            tvOS: "26.0"
         packages:
           ShellUI:
             path: \(pkg)
         targets:
           \(appName):
             type: application
-            platform: \(isTV ? "tvOS" : "iOS")
+            platform: tvOS
             sources:
-              - path: \(pkg)/Shell/\(isTV ? "AppTV" : "App")
+              - path: \(pkg)/Shell/AppTV
             dependencies:
               - package: ShellUI
                 product: ShellUI
@@ -661,13 +652,13 @@ import NXCore
                 NSBonjourServices: [_nvstream._tcp]
                 UIUserInterfaceStyle: Dark
             settings:
-              PRODUCT_BUNDLE_IDENTIFIER: org.nxnative.shell\(isTV ? ".tv" : "")
+              PRODUCT_BUNDLE_IDENTIFIER: org.nxnative.shell.tv
               PRODUCT_NAME: \(appName)
               MARKETING_VERSION: "1.0"
               CURRENT_PROJECT_VERSION: "1.0"
               DEVELOPMENT_TEAM: \(team)
               CODE_SIGN_STYLE: Automatic
-              TARGETED_DEVICE_FAMILY: "\(isTV ? "3" : "1,2")"
+              TARGETED_DEVICE_FAMILY: "3"
               SWIFT_VERSION: "5.0"
         schemes:
           \(appName):
@@ -696,12 +687,12 @@ import NXCore
                                        "DEVELOPMENT_TEAM=\(team)",
                                        "PRODUCT_BUNDLE_IDENTIFIER=\(bundleID)", "build"])
         }
-        var bundleID = "org.nxnative.shell" + (isTV ? ".tv" : "")
+        var bundleID = "org.nxnative.shell.tv"
         var output = build(bundleID: bundleID)
         if output.localizedCaseInsensitiveContains("error:") {
             // Identifier registered to another team: retry under this team's
             // variant, as the iOS install does.
-            let variant = "org.nxnative.shell.\(team.lowercased())" + (isTV ? ".tv" : "")
+            let variant = "org.nxnative.shell.\(team.lowercased()).tv"
             let retry = build(bundleID: variant)
             if !retry.localizedCaseInsensitiveContains("error:") {
                 bundleID = variant; output = retry
@@ -713,7 +704,7 @@ import NXCore
             }.suffix(3).joined(separator: "\n")
             return "sign-failed: " + String(tail.suffix(300))
         }
-        let app = work + "/dd/Build/Products/Release-\(isTV ? "appletvos" : "iphoneos")/\(appName).app"
+        let app = work + "/dd/Build/Products/Release-appletvos/\(appName).app"
         guard fm.fileExists(atPath: app) else {
             return "sign-failed: signed app not found at \(app)"
         }

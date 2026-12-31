@@ -21,10 +21,9 @@ package struct AppleTVBuildView: View {
     /// this pick, so what the page says is where the build goes.
     @State private var selectedDeviceID: String?
 
-    /// The devices of the chosen client target: Apple TVs for tvOS, iPhones/iPads for iOS.
-    private var devices: [AppleDevice] {
-        store.clientTarget == .tvos ? store.appleTVs : store.iosDevices
-    }
+    /// Apple TVs only: this page builds the tvOS launcher, there is no iOS target here
+    /// (iOS games are built per game from the library, as before).
+    private var devices: [AppleDevice] { store.appleTVs }
 
     private var selectedDevice: AppleDevice? {
         devices.first { $0.id == selectedDeviceID }
@@ -67,17 +66,6 @@ package struct AppleTVBuildView: View {
             Text(loc.t("stream.appleTVPageNote"))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            HStack {
-                Text(loc.t("stream.clientTarget"))
-                Spacer()
-                LauncherSegmented(options: [("ios", "iOS"), ("tvos", "Apple TV")],
-                                  selection: store.clientTarget.rawValue) { raw in
-                    if let target = SunshineStore.ClientTarget(rawValue: raw) { store.clientTarget = target }
-                }
-                .compactFrame(minWidth: 220)
-                .accessibilityLabel(loc.t("stream.clientTarget"))
-                .disabled(store.busy)
-            }
             devicesBox
             prerequisitesBox
             progressBox
@@ -98,7 +86,6 @@ package struct AppleTVBuildView: View {
         .frame(width: 560)
         .onAppear { keepSelectionValid(); store.refreshAppleTVs() }
         .onChange(of: devices) { _ in keepSelectionValid() }
-        .onChange(of: store.clientTarget) { _ in keepSelectionValid() }
     }
 
     private var isFailure: Bool {
@@ -108,8 +95,8 @@ package struct AppleTVBuildView: View {
 
     // MARK: Devices
 
-    /// Keeps the pick inside the current target's list: a vanished or other-platform pick
-    /// falls back to the first device of the list the page shows.
+    /// Keeps the pick inside the Apple TV list: a vanished pick falls back to the first
+    /// device of the list the page shows.
     private func keepSelectionValid() {
         if selectedDevice == nil { selectedDeviceID = devices.first?.id }
     }
@@ -130,8 +117,7 @@ package struct AppleTVBuildView: View {
                             HStack(spacing: 8) {
                                 Image(systemName: device.id == selectedDeviceID
                                       ? "largecircle.fill.circle" : "circle")
-                                Label(device.name,
-                                      systemImage: device.platform == "tvOS" ? "appletv" : "iphone")
+                                Label(device.name, systemImage: "appletv")
                                     .lineLimit(1)
                                 Text(deviceDetail(device))
                                     .font(.callout)
