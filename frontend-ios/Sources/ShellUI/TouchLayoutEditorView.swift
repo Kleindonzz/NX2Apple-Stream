@@ -249,8 +249,12 @@ struct TouchLayoutEditorView: View {
             ZStack(alignment: .topLeading) {
                 Color.clear
                     .contentShape(Rectangle())
+#if !os(tvOS)
+                    // DragGesture is unavailable in tvOS (no touch surface to drag on);
+                    // there the editor is driven by controller focus and VoiceOver below.
                     .gesture(selectionTapGesture(k: k))
                     .simultaneousGesture(dragGesture(k: k))
+#endif
                 Canvas { context, _ in
                     context.scaleBy(x: k, y: k)
                     drawBackdrop(g, in: &context)
@@ -417,10 +421,12 @@ struct TouchLayoutEditorView: View {
 
     // MARK: Touch
 
+#if !os(tvOS)
     private func selectionTapGesture(k: CGFloat) -> some Gesture {
         SpatialTapGesture(coordinateSpace: .local)
             .onEnded { value in model.select(touchedControl(at: value.location, scale: k)) }
     }
+#endif
 
     private func touchedControl(at point: CGPoint, scale k: CGFloat) -> TouchLayout.Control? {
         model.editing.control(at: CGPoint(x: point.x / k, y: point.y / k), slop: max(22 / k, 6))
@@ -434,6 +440,7 @@ struct TouchLayoutEditorView: View {
         return mover(control) == mover(selected)
     }
 
+#if !os(tvOS)
     private func dragGesture(k: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 8, coordinateSpace: .local)
             .updating($dragGestureActive) { _, state, _ in
@@ -468,6 +475,7 @@ struct TouchLayoutEditorView: View {
                 }
             }
     }
+#endif
 
     // MARK: VoiceOver and the controller
 
