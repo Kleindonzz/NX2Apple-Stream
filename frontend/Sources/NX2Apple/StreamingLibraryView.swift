@@ -11,6 +11,9 @@ import NXModel
 struct StreamingLibraryView: View {
     let games: [LibraryGame]
     let mode: StreamDisplayMode
+    /// A client is streaming: controller mode (cursor hidden, hover cannot steal
+    /// focus). The settings preview without a client keeps the mouse.
+    let controllerMode: Bool
     let onPlay: (LibraryGame) -> Void
     let onExit: () -> Void
     @EnvironmentObject var loc: Localizer
@@ -19,6 +22,7 @@ struct StreamingLibraryView: View {
     @State private var stickLatched = false
     @State private var confirmingExit = false
     @State private var notReadyFlash = false
+    @State private var cursorHidden = false
 
     private var columns: Int { mode == .ios ? 6 : 5 }
     /// TV type and spacing scale with the 16:9 stage (designed at 1920 wide), clamped so a
@@ -63,7 +67,7 @@ struct StreamingLibraryView: View {
                                     cell(game, focused: index == focus, width: stageWidth)
                                         .id(index)
                                         .onTapGesture { focus = index; play(game) }
-                                        .onHover { if $0 { focus = index } }
+                                        .onHover { if $0 && !controllerMode { focus = index } }
                                 }
                             }
                             .padding(mode == .ios ? 4 : 14)
@@ -111,7 +115,8 @@ struct StreamingLibraryView: View {
                 }
             }
         }
-        .onAppear { watchGamepad(); watchKeys() }
+        .onAppear { watchGamepad(); watchKeys(); setCursorHidden(controllerMode) }
+        .onChange(of: controllerMode) { setCursorHidden($0) }
         .onChange(of: games.count) { count in
             focus = count == 0 ? 0 : min(focus, count - 1)
         }
@@ -122,6 +127,7 @@ struct StreamingLibraryView: View {
         .onDisappear {
             if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
             keyMonitor = nil
+            setCursorHidden(false)
         }
     }
 
@@ -154,6 +160,14 @@ struct StreamingLibraryView: View {
                 .frame(width: cellWidth, alignment: .leading)
         }
         .animation(.easeOut(duration: 0.15), value: focused)
+    }
+
+    /// Balanced NSCursor hide/unhide: controller mode shows no mouse pointer
+    /// over the streamed library, and leaving always brings it back.
+    private func setCursorHidden(_ hidden: Bool) {
+        guard hidden != cursorHidden else { return }
+        cursorHidden = hidden
+        if hidden { NSCursor.hide() } else { NSCursor.unhide() }
     }
 
     private func move(_ delta: Int) {

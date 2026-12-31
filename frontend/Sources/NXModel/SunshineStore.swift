@@ -679,9 +679,10 @@ import NXCore
     private var missedSessionPolls = 0
     private var idleBusyPolls = 0
     private var sawClientConnection = false
+    private var clientWasConnected = false
     private var busyIdleEnded = false
     private func endStreamingSession(_ reason: String) {
-        sawClientConnection = false; idleBusyPolls = 0
+        sawClientConnection = false; clientWasConnected = false; idleBusyPolls = 0
         guard sessionState == .streaming else { return }
         sessionState = state.isRunning ? .available : .offline
         recordLog("streaming session ended (\(reason)): leaving full screen")
@@ -705,6 +706,16 @@ import NXCore
         let connected = await Task.detached {
             SunshineServerInfo.hasEstablishedClient(lsofOutput: Self.runTool("/usr/sbin/lsof", ["-nP", "-iTCP:48010", "-sTCP:ESTABLISHED"]))
         }.value
+        // A reconnect inside a BUSY resume session fires no start edge and runs no app
+        // command, so nothing re-presented the controller library: the launcher stayed
+        // in mouse mode. The RTSP connection returning after a seen absence is the
+        // reconnect edge; present again (force) exactly like a fresh start.
+        let reconnected = connected && !clientWasConnected && idleBusyPolls > 0 && sessionState == .streaming
+        clientWasConnected = connected
+        if reconnected {
+            recordLog("streaming client reconnected (resume): presenting controller library")
+            NotificationCenter.default.post(name: StreamingPresent.notification, object: nil)
+        }
         if connected { sawClientConnection = true; idleBusyPolls = 0; busyIdleEnded = false }
         else if sawClientConnection, sessionState == .streaming {
             idleBusyPolls += 1

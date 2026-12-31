@@ -207,7 +207,7 @@ struct LauncherView: View {
         .overlay {
             if streamOverlay {
                 StreamingLibraryView(games: library.games,
-                                     mode: stores.sunshine.displayMode == .ios ? .ios : .tv,
+                                     mode: stores.sunshine.displayMode == .ios ? .ios : .tv, controllerMode: stores.sunshine.sessionState == .streaming,
                                      onPlay: { primaryAction($0) },
                                      onExit: { streamOverlay = false })
             }
@@ -383,9 +383,9 @@ struct LauncherView: View {
             if stores.sunshine.displayMode != .off { streamOverlay = true }
         }
         .onChange(of: stores.sunshine.sessionState) { state in
-            // The client went away: do not leave the big-screen library up on the Mac.
-            // Only offline dismisses; unknown/streaming keep the current presentation.
-            if state == .offline { streamOverlay = false }
+            // Connect activates controller mode (big-screen library, or the pad ring when the overlay is off), not mouse mode; offline dismisses.
+            if state == .streaming { page = .library; if stores.sunshine.displayMode != .off { streamOverlay = true } else { padFocus.show(default: library.selectedID.map { "card." + $0.uuidString }) } }
+            else if state == .offline || state == .available { streamOverlay = false }   // disconnect leaves controller mode too
         }
         .onChange(of: stores.sunshine.displayMode) { mode in
             // The setting applies at once, also from the streamed settings page: off
