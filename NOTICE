@@ -47,7 +47,11 @@ app the user installs themselves; it is not bundled or re-signed here
 because it holds the restricted virtual-HID entitlement. The Sunshine
 fork that drives it is dave-atx/sunshine-macos-gamepads
 (https://github.com/dave-atx/sunshine-macos-gamepads, GPL-3.0, based on
-srikanthamsa/sunshine-macos-gamepads), bundled as-is when pinned in
-frontend/tools/bundle_sunshine.sh. Detection, install guidance and the
+srikanthamsa/sunshine-macos-gamepads), pinned by default in
+frontend/tools/bundle_sunshine.sh (release v2026.12.9-gamepads, asset
+Sunshine-gamepads-arm64.dmg, sha256 verified against the GitHub release
+digest) and bundled as-is with its own signature; set
+NX2APPLE_SUNSHINE_FORK=official to bundle the official LizardByte
+Sunshine build instead. Detection, install guidance and the
 ojd_gamepads/ojd_rumble config merge are in
 frontend/Sources/NXCore/OpenJoystickDriver.swift.

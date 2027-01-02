@@ -1,8 +1,18 @@
 #!/bin/bash
 # Bundles Sunshine (the LAN streaming host for the NXStream client) into the launcher bundle:
 #
-#   <Resources>/Sunshine.app          the official macOS arm64 build, signature kept as shipped
+#   <Resources>/Sunshine.app          the macOS arm64 build, signature kept as shipped
 #   <Resources>/Sunshine-LICENSE.txt  its GPL-3.0 license
+#
+# The default build is the dave-atx/sunshine-macos-gamepads fork (GPL-3.0),
+# the Sunshine build that drives OpenJoystickDriver virtual gamepads; the
+# official LizardByte build has no macOS virtual gamepad. Set
+# NX2APPLE_SUNSHINE_FORK=official to bundle the official build instead.
+# Without OpenJoystickDriver installed the fork behaves like upstream
+# (ojd_gamepads stays disabled in sunshine.conf, keyboard fallback covers
+# the pad), so the fork is safe as the default. Its bundle id differs from
+# the official build, so macOS TCC grants (screen recording, local
+# network) must be given once more after switching packages.
 #
 # Usage: bundle_sunshine.sh <Resources folder> [work folder]
 #
@@ -22,31 +32,33 @@
 # destroys the copy that was there.
 set -euo pipefail
 
-SUNSHINE_VERSION=v2026.914.233613
-SUNSHINE_SHA256=795f03a389c5726f9a7b15f501dc1ddf204b442cae565859ac83aae027a9e07c
-SUNSHINE_URL=https://github.com/LizardByte/Sunshine/releases/download/$SUNSHINE_VERSION/Sunshine-macOS-arm64.dmg
-SUNSHINE_LICENSE_URL=https://raw.githubusercontent.com/LizardByte/Sunshine/$SUNSHINE_VERSION/LICENSE
-SUNSHINE_ASSET=Sunshine-macOS-arm64.dmg
-SUNSHINE_REPO=LizardByte/Sunshine
-# OpenJoystickDriver virtual gamepads need the Sunshine fork that drives
-# OJD (dave-atx/sunshine-macos-gamepads, GPL-3.0, `ojd virtual feed`).
+# Default pin: the OpenJoystickDriver fork. Release v2026.12.9-gamepads
+# (2026-12-27), asset Sunshine-gamepads-arm64.dmg; the sha256 below was
+# verified against the GitHub release digest and a downloaded copy.
 # Its release dmg is signed/notarized by the fork, so it is bundled
-# as-is like the official build, never re-signed. Pin it explicitly:
-#   NX2APPLE_SUNSHINE_FORK=ojd NX2APPLE_SUNSHINE_VERSION=<tag> \
-#   NX2APPLE_SUNSHINE_SHA256=<sha256 of Sunshine-gamepads-arm64.dmg> \
-#   bash frontend/tools/bundle_sunshine.sh <Resources>
-# Without the pin the official build is bundled and OJD config keys stay
-# disabled until the fork is packaged.
-if [ "${NX2APPLE_SUNSHINE_FORK:-}" = "ojd" ]; then
-    : "${NX2APPLE_SUNSHINE_VERSION:?set NX2APPLE_SUNSHINE_VERSION to the fork release tag}"
-    : "${NX2APPLE_SUNSHINE_SHA256:?set NX2APPLE_SUNSHINE_SHA256 to the fork dmg sha256}"
-    SUNSHINE_VERSION=$NX2APPLE_SUNSHINE_VERSION
-    SUNSHINE_SHA256=$NX2APPLE_SUNSHINE_SHA256
-    SUNSHINE_ASSET=Sunshine-gamepads-arm64.dmg
-    SUNSHINE_REPO=dave-atx/sunshine-macos-gamepads
-    SUNSHINE_URL=https://github.com/$SUNSHINE_REPO/releases/download/$SUNSHINE_VERSION/$SUNSHINE_ASSET
-    SUNSHINE_LICENSE_URL=https://raw.githubusercontent.com/$SUNSHINE_REPO/$SUNSHINE_VERSION/LICENSE
-fi
+# as-is like the official build, never re-signed.
+# NX2APPLE_SUNSHINE_VERSION / NX2APPLE_SUNSHINE_SHA256 still override the
+# pin (raising it without editing this file), for either build.
+case "${NX2APPLE_SUNSHINE_FORK:-ojd}" in
+    ojd)
+        SUNSHINE_VERSION=${NX2APPLE_SUNSHINE_VERSION:-v2026.12.9-gamepads}
+        SUNSHINE_SHA256=${NX2APPLE_SUNSHINE_SHA256:-ca6fa889fdfe45b2380d8331a3c5cd8334be18971a3a3cf602a8637cf42af218}
+        SUNSHINE_ASSET=Sunshine-gamepads-arm64.dmg
+        SUNSHINE_REPO=dave-atx/sunshine-macos-gamepads
+        ;;
+    official)
+        SUNSHINE_VERSION=${NX2APPLE_SUNSHINE_VERSION:-v2026.914.233613}
+        SUNSHINE_SHA256=${NX2APPLE_SUNSHINE_SHA256:-795f03a389c5726f9a7b15f501dc1ddf204b442cae565859ac83aae027a9e07c}
+        SUNSHINE_ASSET=Sunshine-macOS-arm64.dmg
+        SUNSHINE_REPO=LizardByte/Sunshine
+        ;;
+    *)
+        echo "[RED] NX2APPLE_SUNSHINE_FORK must be ojd (default) or official" >&2
+        exit 1
+        ;;
+esac
+SUNSHINE_URL=https://github.com/$SUNSHINE_REPO/releases/download/$SUNSHINE_VERSION/$SUNSHINE_ASSET
+SUNSHINE_LICENSE_URL=https://raw.githubusercontent.com/$SUNSHINE_REPO/$SUNSHINE_VERSION/LICENSE
 
 RES=${1:?usage: bundle_sunshine.sh <Resources folder> [work folder]}
 WORK=${2:-$(mktemp -d -t bundle-sunshine)}
