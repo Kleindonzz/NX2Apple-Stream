@@ -208,6 +208,42 @@ final class MoonlightStreamTests: XCTestCase {
         XCTAssertTrue(state.logSummary.contains("ls=-1234,0"))
     }
 
+    func testKeyboardRepeaterPulsesHeldArrowOnly() {
+        var repeater = StreamingKeyboardRepeater()
+        // First sight of the held key starts the clock, no pulse yet.
+        XCTAssertTrue(repeater.pulses(held: [0x27], now: 100).isEmpty)
+        XCTAssertTrue(repeater.pulses(held: [0x27], now: 100.3).isEmpty)
+        // Past the initial delay it pulses, then on the repeat interval.
+        XCTAssertEqual(repeater.pulses(held: [0x27], now: 100.5), [0x27])
+        XCTAssertTrue(repeater.pulses(held: [0x27], now: 100.55).isEmpty)
+        XCTAssertEqual(repeater.pulses(held: [0x27], now: 100.7), [0x27])
+        // WASD (held game movement), face keys and Return/Backspace
+        // never repeat, however long they are held.
+        XCTAssertTrue(repeater.pulses(held: [0x57, 0x4A, 0x0D, 0x08], now: 101).isEmpty)
+        XCTAssertTrue(repeater.pulses(held: [0x57, 0x4A, 0x0D, 0x08], now: 105).isEmpty)
+        // Release forgets the key: re-pressing restarts the initial delay.
+        _ = repeater.pulses(held: [], now: 106)
+        XCTAssertTrue(repeater.pulses(held: [0x27], now: 106.1).isEmpty)
+        XCTAssertTrue(repeater.pulses(held: [0x27], now: 106.3).isEmpty)
+        XCTAssertEqual(repeater.pulses(held: [0x27], now: 106.6), [0x27])
+    }
+
+    func testStreamingQueuePolicyBounds() {
+        // Video overflow drops non-IDR only, and only past the limit.
+        XCTAssertFalse(StreamingQueuePolicy.shouldDropVideoFrame(pending: 6, isIDR: false))
+        XCTAssertTrue(StreamingQueuePolicy.shouldDropVideoFrame(pending: 7, isIDR: false))
+        XCTAssertFalse(StreamingQueuePolicy.shouldDropVideoFrame(pending: 15, isIDR: true))
+        // Backpressure waits only for a small backlog after frames flowed.
+        XCTAssertTrue(StreamingQueuePolicy.shouldWaitForDisplayLayer(
+            pending: 2, layerReady: false, submittedFrames: 10))
+        XCTAssertFalse(StreamingQueuePolicy.shouldWaitForDisplayLayer(
+            pending: 2, layerReady: true, submittedFrames: 10))
+        XCTAssertFalse(StreamingQueuePolicy.shouldWaitForDisplayLayer(
+            pending: 2, layerReady: false, submittedFrames: 0))
+        XCTAssertFalse(StreamingQueuePolicy.shouldWaitForDisplayLayer(
+            pending: 9, layerReady: false, submittedFrames: 10))
+    }
+
     func testControllerArrivalIdentity() {
         // moonlight-ios arrival only recognises Xbox/PS; Nintendo
         // pads report UNKNOWN, never LI_CTYPE_NINTENDO.

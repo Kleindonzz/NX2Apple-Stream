@@ -172,4 +172,56 @@ public enum StreamingControllerKeyboard {
         if flags & StreamingControllerState.Button.rightStick != 0 { keys.insert(0x47) }
         return keys
     }
+
+    /// D-pad arrows repeat while held, like a real keyboard. A synthetic
+    /// key-down posted by the host gets no HID auto-repeat, so without
+    /// this holding the D-pad moved the launcher focus exactly one cell
+    /// and then nothing, which read as "the pad does not control the
+    /// launcher". Only arrows repeat: WASD is held movement in a game
+    /// and pulsing it would stutter, and face/Plus/Minus keys must not
+    /// re-fire (holding A must not launch repeatedly, holding B must
+    /// not back out repeatedly).
+    public static let repeatableKeys: Set<Int16> = [0x25, 0x26, 0x27, 0x28]
+}
+
+/// Repeat schedule for the keyboard fallback, pure so it is unit-tested
+/// without a live connection. The session feeds it the confirmed held
+/// set on every poll (about 60 Hz) with the current time; it answers
+/// which keys to pulse (up then down) so the host monitor sees a fresh
+/// key-down.
+public struct StreamingKeyboardRepeater: Equatable, Sendable {
+    public var initialDelay: TimeInterval = 0.45
+    public var repeatInterval: TimeInterval = 0.16
+    private var heldSince: [Int16: TimeInterval] = [:]
+    private var lastPulse: [Int16: TimeInterval] = [:]
+
+    public init() {}
+
+    /// Keys due a repeat pulse at `now` (seconds, any monotonic clock).
+    /// Newly held keys start their clock here and do not pulse; released
+    /// keys are forgotten, so re-pressing restarts the initial delay.
+    public mutating func pulses(held: Set<Int16>, now: TimeInterval) -> Set<Int16> {
+        let repeatable = held.intersection(StreamingControllerKeyboard.repeatableKeys)
+        heldSince = heldSince.filter { repeatable.contains($0.key) }
+        lastPulse = lastPulse.filter { repeatable.contains($0.key) }
+        var due: Set<Int16> = []
+        for key in repeatable {
+            guard let since = heldSince[key] else {
+                heldSince[key] = now
+                continue
+            }
+            let last = lastPulse[key] ?? since
+            let wait = lastPulse[key] == nil ? initialDelay : repeatInterval
+            if now - last >= wait {
+                due.insert(key)
+                lastPulse[key] = now
+            }
+        }
+        return due
+    }
+
+    public mutating func reset() {
+        heldSince = [:]
+        lastPulse = [:]
+    }
 }

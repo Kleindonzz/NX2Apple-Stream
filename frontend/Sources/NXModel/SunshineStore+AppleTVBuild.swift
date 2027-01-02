@@ -46,16 +46,18 @@ extension SunshineStore {
         let pkg = work + "/frontend-ios"
         try? fm.createDirectory(atPath: work, withIntermediateDirectories: true)
         log("$ rsync -a --delete --exclude .build \(source)/ \(pkg)/")
-        _ = runToolLogged("/usr/bin/rsync", ["-a", "--delete", "--exclude", ".build",
-                                             source + "/", pkg + "/"], log: log)
-        guard fm.fileExists(atPath: pkg + "/Package.swift") else {
-            return "build-failed: could not copy frontend-ios"
+        let copy = runToolLogged("/usr/bin/rsync", ["-a", "--delete", "--exclude", ".build",
+                                                    source + "/", pkg + "/"], log: log)
+        // A failed copy used to be ignored while a stale Package.swift
+        // from an earlier build let the build proceed on old source.
+        guard copy.status == 0, fm.fileExists(atPath: pkg + "/Package.swift") else {
+            return "build-failed: could not copy frontend-ios (rsync \(copy.status))"
         }
         log("$ python3 \(pkg)/tools/fetch_moonlight_deps.py")
         let deps = runToolLogged("/usr/bin/python3", [pkg + "/tools/fetch_moonlight_deps.py"], log: log)
-        if deps.localizedCaseInsensitiveContains("error") && !fm.fileExists(
+        if deps.status != 0 && !fm.fileExists(
             atPath: pkg + "/Vendor/OpenSSL/libcrypto.xcframework") {
-            return "build-failed: " + String(deps.suffix(300))
+            return "build-failed: " + String(deps.output.suffix(300))
         }
         // Minimal app project around the shell package (the DmShellTV target
         // of Shell/project-shell.yml, without the iOS game frameworks: no
@@ -84,9 +86,14 @@ extension SunshineStore {
               path: Info.plist
               properties:
                 CFBundleDisplayName: NX2Apple
+                CFBundleLocalizations: [en, de, es, fr, it, ja, ko, pt-BR, sv, zh-Hans]
                 NSLocalNetworkUsageDescription: "Finds the Mac running NX2Apple streaming on this Wi-Fi."
                 NSBonjourServices: [_nvstream._tcp]
                 UIUserInterfaceStyle: Dark
+                LSApplicationCategoryType: public.app-category.games
+                GCSupportsControllerUserInteraction: true
+                GCSupportedGameControllers:
+                  - ProfileName: ExtendedGamepad
             settings:
               PRODUCT_BUNDLE_IDENTIFIER: org.nxnative.shell.tv
               PRODUCT_NAME: \(appName)
@@ -109,16 +116,17 @@ extension SunshineStore {
         log("$ \(xcodegen) generate --spec \(work)/project.yml --project \(work)")
         let gen = runToolLogged(xcodegen, ["generate", "--spec", work + "/project.yml",
                                            "--project", work], log: log)
-        guard fm.fileExists(atPath: work + "/\(appName).xcodeproj/project.pbxproj") else {
-            return "build-failed: " + String(gen.suffix(300))
+        guard gen.status == 0,
+              fm.fileExists(atPath: work + "/\(appName).xcodeproj/project.pbxproj") else {
+            return "build-failed: " + String(gen.output.suffix(300))
         }
         // Sign with the Xcode team and let Xcode provision the device, the
         // same flags the iOS shell install uses (ShellInstall.buildCommand).
-        func build(bundleID: String) -> String {
+        func build(bundleID: String) -> (output: String, status: Int32) {
             log("$ xcrun xcodebuild -project \(work)/\(appName).xcodeproj -scheme \(appName) "
                 + "-configuration Release -destination id=\(deviceID) "
                 + "DEVELOPMENT_TEAM=\(team) PRODUCT_BUNDLE_IDENTIFIER=\(bundleID) build")
-            let out = runToolLogged("/usr/bin/xcrun", ["xcodebuild", "-project", work + "/\(appName).xcodeproj",
+            return runToolLogged("/usr/bin/xcrun", ["xcodebuild", "-project", work + "/\(appName).xcodeproj",
                                        "-scheme", appName, "-configuration", "Release",
                                        "-destination", "id=\(deviceID)",
                                        "-derivedDataPath", work + "/dd",
@@ -126,25 +134,22 @@ extension SunshineStore {
                                        "-allowProvisioningDeviceRegistration",
                                        "DEVELOPMENT_TEAM=\(team)",
                                        "PRODUCT_BUNDLE_IDENTIFIER=\(bundleID)", "build"], log: log)
-            return out
         }
-        var bundleID = "org.nxnative.shell.tv"
-        var output = build(bundleID: bundleID)
-        if output.localizedCaseInsensitiveContains("error:") {
-            // Identifier registered to another team: retry under this team's
-            // variant, as the iOS install does.
-            log("xcodebuild reported errors, retrying with team bundle id variant")
-            let variant = "org.nxnative.shell.\(team.lowercased()).tv"
-            let retry = build(bundleID: variant)
-            if !retry.localizedCaseInsensitiveContains("error:") {
-                bundleID = variant; output = retry
-            }
+        // Judge by exit status, not by scanning for "error:": a successful
+        // build whose log mentions an error (a script phase, a recovered
+        // provisioning warning) used to retry pointlessly, and a failed
+        // build with no "error:" line sailed on to install a stale app.
+        // The team-variant retry is only for the identifier being
+        // registered to another team, as the iOS install does; a compile
+        // error retried under another bundle id just fails twice as slowly
+        // and the old code then reported the first attempt's tail.
+        var result = build(bundleID: "org.nxnative.shell.tv")
+        if result.status != 0, Self.isBundleIDConflict(result.output) {
+            log("bundle id registered to another team, retrying with team bundle id variant")
+            result = build(bundleID: "org.nxnative.shell.\(team.lowercased()).tv")
         }
-        if output.localizedCaseInsensitiveContains("error:") {
-            let tail = output.split(separator: "\n").filter {
-                $0.localizedCaseInsensitiveContains("error:")
-            }.suffix(3).joined(separator: "\n")
-            return "sign-failed: " + String(tail.suffix(300))
+        if result.status != 0 {
+            return "sign-failed: " + Self.errorTail(result.output)
         }
         let app = work + "/dd/Build/Products/Release-appletvos/\(appName).app"
         guard fm.fileExists(atPath: app) else {
@@ -153,10 +158,30 @@ extension SunshineStore {
         log("$ xcrun devicectl device install app --device \(deviceID) \(app)")
         let install = runToolLogged("/usr/bin/xcrun", ShellInstall.installCommand(
             xcrun: "xcrun", device: deviceID, app: app).dropFirst().map { $0 }, log: log)
-        if install.localizedCaseInsensitiveContains("error") {
-            return "install-failed: " + String(install.suffix(300))
+        if install.status != 0 {
+            return "install-failed: " + String(install.output.suffix(300))
         }
         return "installed"
+    }
+
+    /// Whether an xcodebuild failure is the bundle identifier being
+    /// registered to another team (the one failure a team-variant
+    /// identifier can fix), as opposed to a compile or signing error.
+    nonisolated static func isBundleIDConflict(_ output: String) -> Bool {
+        let text = output.lowercased()
+        return text.contains("is not available")
+            || text.contains("already registered")
+            || text.contains("registered to another")
+            || (text.contains("provisioning profile") && text.contains("app id"))
+    }
+
+    /// The last error lines of a tool output, for the status line. The
+    /// full output is in the build log either way.
+    nonisolated static func errorTail(_ output: String) -> String {
+        let errors = output.split(separator: "\n").filter {
+            $0.localizedCaseInsensitiveContains("error:")
+        }.suffix(3).joined(separator: "\n")
+        return String((errors.isEmpty ? output : errors).suffix(300))
     }
 
     nonisolated static func runTool(_ tool: String, _ arguments: [String]) -> String {
@@ -174,9 +199,11 @@ extension SunshineStore {
 
     /// Like `runTool`, but forwards output to the build log as it arrives, so
     /// the page shows xcodebuild progress live instead of after it exits.
-    /// Still returns the whole output for the status checks.
+    /// Returns the whole output and the exit status: callers judge success
+    /// by the status, never by scanning the output for "error".
     nonisolated static func runToolLogged(_ tool: String, _ arguments: [String],
-                                          log: @escaping @Sendable (String) -> Void) -> String {
+                                          log: @escaping @Sendable (String) -> Void)
+        -> (output: String, status: Int32) {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: tool)
         process.arguments = arguments
@@ -193,7 +220,7 @@ extension SunshineStore {
         do { try process.run() } catch {
             pipe.fileHandleForReading.readabilityHandler = nil
             log("could not run \(tool): \(error.localizedDescription)")
-            return ""
+            return ("could not run \(tool): \(error.localizedDescription)", -1)
         }
         process.waitUntilExit()
         pipe.fileHandleForReading.readabilityHandler = nil
@@ -202,7 +229,7 @@ extension SunshineStore {
             box.append(rest)
             log(String(decoding: rest, as: UTF8.self))
         }
-        return box.text
+        return (box.text, process.terminationStatus)
     }
 }
 

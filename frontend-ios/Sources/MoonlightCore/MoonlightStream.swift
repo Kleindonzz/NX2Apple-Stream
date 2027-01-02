@@ -32,6 +32,8 @@ public final class MoonlightStreamSession: @unchecked Sendable {
     private var started = false
     private var stopped = false
     private var heldKeyboardKeys: Set<Int16> = []
+    private var keyboardRepeater = StreamingKeyboardRepeater()
+    private var inputSendFailures = 0
     /// Arrival signature last accepted by the host (number/mask/type/
     /// supported/caps); nil until LiSendControllerArrivalEvent succeeds.
     private var reportedArrival: String?
@@ -49,6 +51,7 @@ public final class MoonlightStreamSession: @unchecked Sendable {
     private var opusDecoder: OpaquePointer?
     private var submittedFrames = 0
     private var submittedBytes = 0
+    private var droppedVideoFrames = 0
     private var firstPresentationTimeUs: UInt64?
     private var opusChannels: Int32 = 2
     private var opusSamplesPerFrame: Int32 = 240
@@ -296,6 +299,7 @@ public final class MoonlightStreamSession: @unchecked Sendable {
         for key in lock.withLock({ () -> Set<Int16> in
             let held = heldKeyboardKeys
             heldKeyboardKeys = []
+            keyboardRepeater.reset()
             return held
         }) {
             _ = LiSendKeyboardEvent(key, 0x04, 0)
@@ -356,34 +360,74 @@ public final class MoonlightStreamSession: @unchecked Sendable {
             lock.withLock { reportedArrival = nil }
         }
         if arrivalOK {
-            _ = LiSendMultiControllerEvent(state.controllerNumber, state.activeGamepadMask,
-                                           state.wireButtonFlags, state.leftTrigger, state.rightTrigger,
-                                           state.leftStickX, state.leftStickY,
-                                           state.rightStickX, state.rightStickY)
+            let sent = LiSendMultiControllerEvent(
+                state.controllerNumber, state.activeGamepadMask,
+                state.wireButtonFlags, state.leftTrigger, state.rightTrigger,
+                state.leftStickX, state.leftStickY,
+                state.rightStickX, state.rightStickY)
+            if sent != 0 { noteInputSendFailure("controller event", code: sent) }
         }
         // Keyboard fallback (see StreamingControllerKeyboard): macOS
         // Sunshine has no virtual gamepad without the licensed Virtual
         // HID Broker, so pad packets alone cannot move the launcher.
+        // Only advance the held set for keys the C core accepted: the old
+        // code recorded the edge before sending and discarded the result,
+        // so a press that landed while the input stream was not ready
+        // (-2) or its queue was full was lost for good and the launcher
+        // never saw it. A failed key stays un-held (or held, for a failed
+        // release) and the next poll retries it while the button state
+        // still calls for it.
         let held = configuration.keyboardFallback
             ? StreamingControllerKeyboard.heldKeys(state) : []
-        let previous = lock.withLock { () -> Set<Int16> in
-            let old = heldKeyboardKeys
-            heldKeyboardKeys = held
-            return old
-        }
+        let previous = lock.withLock { heldKeyboardKeys }
         if held != previous {
             StreamingLog.record(
                 "controller keyboard fallback keys="
                 + held.sorted().map { String(format: "0x%02X", $0) }.joined(separator: ","))
         }
+        var confirmed = previous
         for key in held.subtracting(previous) {
-            _ = LiSendKeyboardEvent(key, 0x03, 0)
+            let code = LiSendKeyboardEvent(key, 0x03, 0)
+            if code == 0 { confirmed.insert(key) }
+            else { noteInputSendFailure("keyboard down \(key)", code: code) }
         }
         for key in previous.subtracting(held) {
-            _ = LiSendKeyboardEvent(key, 0x04, 0)
+            let code = LiSendKeyboardEvent(key, 0x04, 0)
+            if code == 0 { confirmed.remove(key) }
+            else { noteInputSendFailure("keyboard up \(key)", code: code) }
         }
+        // Held D-pad arrows repeat (see StreamingKeyboardRepeater):
+        // pulse up+down so the host monitor sees a fresh key-down.
+        let pulses = lock.withLock {
+            keyboardRepeater.pulses(held: confirmed,
+                                    now: ProcessInfo.processInfo.systemUptime)
+        }
+        for key in pulses {
+            _ = LiSendKeyboardEvent(key, 0x04, 0)
+            let code = LiSendKeyboardEvent(key, 0x03, 0)
+            if code != 0 {
+                confirmed.remove(key)
+                noteInputSendFailure("keyboard repeat \(key)", code: code)
+            }
+        }
+        lock.withLock { heldKeyboardKeys = confirmed }
         #endif
     }
+
+    #if os(iOS) || os(tvOS)
+    /// Input send failures were silently discarded, so the runtime log
+    /// claimed states were sent while the launcher saw nothing. Log the
+    /// first and every 300th (polls run at 60 Hz).
+    private func noteInputSendFailure(_ what: String, code: Int32) {
+        let count = lock.withLock { () -> Int in
+            inputSendFailures += 1
+            return inputSendFailures
+        }
+        if count == 1 || count % 300 == 0 {
+            StreamingLog.record("input send failed \(what) code=\(code) failures=\(count)")
+        }
+    }
+    #endif
 
     /// Normalized (0...1) touch on the video area. Returns false when the
     /// host does not support touch events, so the caller can fall back to
@@ -483,6 +527,7 @@ public final class MoonlightStreamSession: @unchecked Sendable {
         self.videoFormat = videoFormat
         submittedFrames = 0
         submittedBytes = 0
+        droppedVideoFrames = 0
         firstPresentationTimeUs = nil
         formatDescription = nil
         parameterSets = [:]
@@ -532,13 +577,43 @@ public final class MoonlightStreamSession: @unchecked Sendable {
     }
 
     private func pollVideoFrames() {
+        // Backpressure (StreamingQueuePolicy): the old loop drained the
+        // whole C queue into the display layer every tick, however far
+        // behind the layer was, so a burst became queued latency. Now a
+        // small backlog waits in the C queue while the layer is not
+        // ready, each tick submits a bounded number, and an overflowing
+        // queue drops non-IDR frames, completing through needIDR() so
+        // the host is asked for one fresh IDR per episode, not one per
+        // dropped frame.
+        let pending = LiGetPendingVideoFrames()
+        if StreamingQueuePolicy.shouldWaitForDisplayLayer(
+            pending: pending,
+            layerReady: displayLayer.isReadyForMoreMediaData,
+            submittedFrames: submittedFrames) {
+            return
+        }
+        var submittedThisTick = 0
         var handle: UnsafeMutableRawPointer?
         var decodeUnit: UnsafeMutablePointer<DECODE_UNIT>?
         while LiPollNextVideoFrame(&handle, &decodeUnit) {
+            let isIDR = decodeUnit?.pointee.frameType == 0x01
+            if StreamingQueuePolicy.shouldDropVideoFrame(
+                pending: LiGetPendingVideoFrames() + 1, isIDR: isIDR) {
+                droppedVideoFrames += 1
+                if droppedVideoFrames == 1 || droppedVideoFrames % 60 == 0 {
+                    StreamingLog.record("video queue overflow: dropped frame, need IDR (dropped=\(droppedVideoFrames) pending=\(pending))")
+                }
+                LiCompleteVideoFrame(handle, needIDR())
+                handle = nil
+                decodeUnit = nil
+                continue
+            }
             let status = decodeUnit.map { submit(decodeUnit: $0) } ?? -1
             LiCompleteVideoFrame(handle, status)
             handle = nil
             decodeUnit = nil
+            submittedThisTick += 1
+            if submittedThisTick >= StreamingQueuePolicy.videoMaxSubmitPerTick { break }
             // Moonlight frame pacing: keep one pending frame to smooth
             // network jitter at the cost of a frame of latency, only
             // when the display refresh can actually present at the
@@ -790,7 +865,7 @@ public final class MoonlightStreamSession: @unchecked Sendable {
     }
 
     private func audioStop() {
-        StreamingLog.record("audio stop frames=\(audioFramesDecoded) failures=\(audioDecodeFailures) droppedBackpressure=\(audioDroppedBackpressure) plc=\(audioPlcFrames) inFlight=\(audioBuffersInFlight)")
+        StreamingLog.record("audio stop frames=\(audioFramesDecoded) failures=\(audioDecodeFailures) droppedBackpressure=\(audioDroppedBackpressure) plc=\(audioPlcFrames) inFlight=\(audioBuffersInFlight) videoDropped=\(droppedVideoFrames)")
         audioPlayer?.stop()
         audioEngine?.stop()
     }
